@@ -11,6 +11,10 @@ let isLoading      = false;
 let isEditMode     = false;
 let sidebarOpen    = true;
 
+// ── Tab State ─────────────────────────────────────────────────────────────────
+let tabs        = [];
+let activeTabId = null;
+
 const fileCache      = new Map();
 const linkCache      = new Map();
 let collapsedFolders = new Set();
@@ -394,6 +398,7 @@ function authHeaders(extra = {}) {
 document.addEventListener('DOMContentLoaded', () => {
     setupMarked();
     setupEventListeners();
+    initTabs();
     
     // Auth modal is shown by default until user signs in
     // Firebase will call onAuthStateChanged automatically
@@ -427,6 +432,9 @@ function setupEventListeners() {
     document.getElementById('tokenModal').addEventListener('click', e => {
         if (e.target === document.getElementById('tokenModal')) closeTokenModal();
     });
+
+    // Tabs
+    document.getElementById('tabNewBtn').addEventListener('click', createNewTab);
     
     // Sidebar
     document.getElementById('sidebarToggle').addEventListener('click', toggleSidebar);
@@ -845,12 +853,17 @@ function attachTreeHandlers() {
     });
     
     document.querySelectorAll('.tree-item.file').forEach(item => {
-        item.addEventListener('click', () => {
-            if (isEditMode) cancelEdit();
+        item.addEventListener('click', e => {
             const path = item.getAttribute('data-path');
-            loadFile(path);
-            document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
-            item.classList.add('active');
+            openFileInTab(path, e.ctrlKey || e.metaKey);
+        });
+        // Middle-click → new tab
+        item.addEventListener('mousedown', e => {
+            if (e.button === 1) {
+                e.preventDefault();
+                const path = item.getAttribute('data-path');
+                openFileInTab(path, true);
+            }
         });
     });
 }
@@ -878,13 +891,23 @@ function setupMarked() {
 
 async function loadFile(path, forceReload = false) {
     setEditButtons(false);
-    
+
+    // Update active tab's path
+    const activeTab = tabs.find(t => t.id === activeTabId);
+    if (activeTab && activeTab.path !== path) {
+        activeTab.path = path;
+        renderTabBar();
+    }
+
     if (!forceReload && fileCache.has(path)) {
         const c = fileCache.get(path);
         displayContent(c.fileName, c.folderPath, c.html);
         currentFileSha = c.sha;
         currentFile = path;
         setEditButtons(true);
+        // Restore scroll position
+        const body = document.querySelector('.content-body');
+        if (body && activeTab) setTimeout(() => { body.scrollTop = activeTab.scrollTop || 0; }, 0);
         return;
     }
     
@@ -976,12 +999,17 @@ function displayContent(fileName, folderPath, html) {
     const fp = document.getElementById('navFilepath');
     if (fp) {
         if (folderPath) {
-            fp.innerHTML = `<span style="opacity:.45">${folderPath.replace(/ \/ /g,' <span class="nav-sep">/</span> ')}</span><span class="nav-sep"> / </span><span class="nav-fname">${fileName}</span>`;
+            fp.innerHTML = `<span style="opacity:.45">${folderPath.replace(/ \/ /g,' <span class="nav-sep">/</span> ')}</span><span class="nav-sep"> / </span><span class="nav-fname" title="Нажмите чтобы переименовать">${fileName}</span>`;
         } else {
-            fp.innerHTML = `<span class="nav-fname">${fileName}</span>`;
+            fp.innerHTML = `<span class="nav-fname" title="Нажмите чтобы переименовать">${fileName}</span>`;
+        }
+        // Inline rename on click
+        const fnameEl = fp.querySelector('.nav-fname');
+        if (fnameEl && isMarkdown(currentFile)) {
+            fnameEl.addEventListener('click', () => startInlineRename(fnameEl, fileName));
         }
     }
-    
+
     document.getElementById('contentArea').innerHTML = `<div class="fade-in">${html}</div>`;
     attachWikiLinkHandlers();
     updateStatusBar();
@@ -1149,29 +1177,434 @@ async function saveFile() {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
+// RENAME FILE
+// ══════════════════════════════════════════════════════════════════════════════
+
+function startInlineRename(fnameEl, fileName) {
+    if (isEditMode) return; // don't rename while editing content
+    if (fnameEl.querySelector('input')) return; // already editing
+
+    // Strip .md extension for display
+    const ext = currentFile.split('.').pop();
+    const displayName = (ext === 'md' || ext === 'markdown')
+        ? fileName.replace(/\.(md|markdown)$/i, '')
+        : fileName;
+
+    // Replace span content with input
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'nav-rename-input';
+    input.value = displayName;
+
+    // Size input to content
+    input.style.width = Math.max(80, displayName.length * 8 + 24) + 'px';
+
+    fnameEl.textContent = '';
+    fnameEl.appendChild(input);
+    input.focus();
+    input.select();
+
+    let committed = false;
+
+    function commit() {
+        if (committed) return;
+        committed = true;
+        const newName = input.value.trim();
+        if (!newName || newName === displayName) {
+            // Restore original
+            fnameEl.textContent = fileName;
+            fnameEl.addEventListener('click', () => startInlineRename(fnameEl, fileName));
+            return;
+        }
+        renameFile(currentFile, newName + (ext === 'md' || ext === 'markdown' ? '.md' : '.' + ext));
+    }
+
+    function cancel() {
+        if (committed) return;
+        committed = true;
+        fnameEl.textContent = fileName;
+        fnameEl.addEventListener('click', () => startInlineRename(fnameEl, fileName));
+    }
+
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+        // Auto-resize
+        input.style.width = Math.max(80, input.value.length * 8 + 24) + 'px';
+    });
+    input.addEventListener('input', () => {
+        input.style.width = Math.max(80, input.value.length * 8 + 24) + 'px';
+    });
+    input.addEventListener('blur', commit);
+}
+
+async function renameFile(oldPath, newFileName) {
+    if (!getTokenLocally()) { openTokenModal(); return; }
+
+    const folder     = oldPath.split('/').slice(0, -1).join('/');
+    const newPath    = folder ? `${folder}/${newFileName}` : newFileName;
+
+    if (newPath === oldPath) return;
+
+    // Check if name already taken
+    const conflict = fileStructure.find(i =>
+        i.path.toLowerCase() === newPath.toLowerCase() && i.type === 'blob'
+    );
+    if (conflict) {
+        showToast(`Файл «${newFileName}» уже существует`, 'error');
+        loadFile(oldPath, true); // re-render to restore nav
+        return;
+    }
+
+    const api = getGithubAPI();
+    showToast(`Переименование...`);
+
+    try {
+        // 1. Get current content (need raw + sha)
+        const cached = fileCache.get(oldPath);
+        let raw = cached?.raw;
+        let sha = cached?.sha || currentFileSha;
+
+        if (!raw) {
+            const res = await fetch(`${api}/contents/${oldPath}?_=${Date.now()}`, { headers: authHeaders() });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            raw = decodeBase64UTF8(data.content);
+            sha = data.sha;
+        }
+
+        // 2. Create file at new path
+        const createRes = await fetch(`${api}/contents/${newPath}`, {
+            method: 'PUT',
+            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                message: `Rename ${oldPath.split('/').pop()} → ${newFileName}`,
+                content: encodeBase64UTF8(raw)
+            })
+        });
+        if (!createRes.ok) {
+            const e = await createRes.json();
+            throw new Error(e.message || `Create failed: ${createRes.status}`);
+        }
+        const createData = await createRes.json();
+        const newSha = createData.content.sha;
+
+        // 3. Delete old file
+        const deleteRes = await fetch(`${api}/contents/${oldPath}`, {
+            method: 'DELETE',
+            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                message: `Remove ${oldPath.split('/').pop()} (renamed)`,
+                sha
+            })
+        });
+        if (!deleteRes.ok) {
+            const e = await deleteRes.json();
+            throw new Error(e.message || `Delete failed: ${deleteRes.status}`);
+        }
+
+        // 4. Update local state
+        // Remove old entry, add new
+        const idx = fileStructure.findIndex(i => i.path === oldPath);
+        if (idx !== -1) fileStructure[idx] = { path: newPath, type: 'blob', sha: newSha };
+
+        // Migrate cache
+        if (fileCache.has(oldPath)) {
+            const c = fileCache.get(oldPath);
+            const newFName = newPath.split('/').pop();
+            const newFolderPath = newPath.split('/').slice(0, -1).join(' / ');
+            fileCache.delete(oldPath);
+            fileCache.set(newPath, { ...c, fileName: newFName, folderPath: newFolderPath, sha: newSha });
+        }
+        if (linkCache.has(oldPath)) {
+            const links = linkCache.get(oldPath);
+            linkCache.delete(oldPath);
+            linkCache.set(newPath, links);
+        }
+
+        // Update any tabs pointing to old path
+        tabs.forEach(t => { if (t.path === oldPath) t.path = newPath; });
+
+        // Update currentFile
+        currentFile = newPath;
+        currentFileSha = newSha;
+
+        // Re-render tree
+        renderFileTree();
+
+        // Re-display with new name
+        const cached2 = fileCache.get(newPath);
+        if (cached2) displayContent(cached2.fileName, cached2.folderPath, cached2.html);
+
+        renderTabBar();
+
+        // Highlight new tree item
+        setTimeout(() => {
+            document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+            const ti = document.querySelector(`.tree-item[data-path="${newPath}"]`);
+            if (ti) { ti.classList.add('active'); ti.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+        }, 50);
+
+        showToast(`Переименовано → ${newFileName} ✓`);
+
+    } catch (err) {
+        console.error(err);
+        showToast(`Ошибка: ${err.message}`, 'error');
+        // Restore nav
+        loadFile(oldPath);
+    }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TABS
+// ══════════════════════════════════════════════════════════════════════════════
+
+function genTabId() {
+    return 'tab_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+}
+
+function initTabs() {
+    tabs = [];
+    activeTabId = null;
+    const id = genTabId();
+    tabs.push({ id, path: null, scrollTop: 0 });
+    activeTabId = id;
+    renderTabBar();
+}
+
+function createNewTab() {
+    const id = genTabId();
+    tabs.push({ id, path: null, scrollTop: 0 });
+    activeTabId = id;
+    renderTabBar();
+    showEmptyTab();
+}
+
+function openFileInTab(path, newTab = false) {
+    if (isEditMode) cancelEdit();
+
+    if (newTab) {
+        const id = genTabId();
+        tabs.push({ id, path, scrollTop: 0 });
+        activeTabId = id;
+    } else {
+        if (tabs.length === 0) {
+            const id = genTabId();
+            tabs.push({ id, path, scrollTop: 0 });
+            activeTabId = id;
+        } else {
+            const active = tabs.find(t => t.id === activeTabId);
+            if (active) active.path = path;
+        }
+    }
+
+    renderTabBar();
+    loadFile(path);
+
+    // Sync tree highlight
+    document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+    const ti = document.querySelector(`.tree-item[data-path="${path}"]`);
+    if (ti) { ti.classList.add('active'); ti.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+}
+
+function switchTab(tabId) {
+    // Save scroll position of current tab
+    if (activeTabId) {
+        const body = document.querySelector('.content-body');
+        const cur = tabs.find(t => t.id === activeTabId);
+        if (cur && body) cur.scrollTop = body.scrollTop;
+    }
+
+    activeTabId = tabId;
+    renderTabBar();
+
+    const tab = tabs.find(t => t.id === tabId);
+    if (tab && tab.path) {
+        loadFile(tab.path);
+        document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+        const ti = document.querySelector(`.tree-item[data-path="${tab.path}"]`);
+        if (ti) { ti.classList.add('active'); ti.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    } else {
+        showEmptyTab();
+        document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+    }
+}
+
+function closeTab(tabId) {
+    const idx = tabs.findIndex(t => t.id === tabId);
+    if (idx === -1) return;
+    tabs.splice(idx, 1);
+
+    if (tabs.length === 0) {
+        createNewTab();
+        return;
+    }
+
+    if (activeTabId === tabId) {
+        const newIdx = Math.min(idx, tabs.length - 1);
+        switchTab(tabs[newIdx].id);
+    } else {
+        renderTabBar();
+    }
+}
+
+function renderTabBar() {
+    const list = document.getElementById('tabList');
+    if (!list) return;
+
+    list.innerHTML = tabs.map(tab => {
+        const name = tab.path
+            ? tab.path.split('/').pop().replace(/\.(md|markdown)$/i, '')
+            : 'Новая вкладка';
+        const isActive = tab.id === activeTabId;
+        return `<div class="tab-item ${isActive ? 'active' : ''}" data-tab="${tab.id}">
+            <span class="tab-title">${escapeHtml(name)}</span>
+            <button class="tab-close" data-tab="${tab.id}" title="Закрыть (Ctrl+W)">×</button>
+        </div>`;
+    }).join('');
+
+    list.querySelectorAll('.tab-item').forEach(el => {
+        el.addEventListener('click', e => {
+            if (!e.target.classList.contains('tab-close')) switchTab(el.dataset.tab);
+        });
+        // Middle-click closes tab
+        el.addEventListener('mousedown', e => {
+            if (e.button === 1) { e.preventDefault(); closeTab(el.dataset.tab); }
+        });
+    });
+    list.querySelectorAll('.tab-close').forEach(el => {
+        el.addEventListener('click', e => { e.stopPropagation(); closeTab(el.dataset.tab); });
+    });
+
+    // Scroll active tab into view
+    const activeEl = list.querySelector('.tab-item.active');
+    if (activeEl) activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+}
+
+function showEmptyTab() {
+    isEditMode = false;
+    currentFile = null;
+    currentFileSha = null;
+    setEditButtons(false);
+    const fp = document.getElementById('navFilepath');
+    if (fp) fp.innerHTML = `<span style="opacity:.5">Выберите файл</span>`;
+    document.getElementById('contentArea').innerHTML = `
+        <div class="welcome fade-in">
+            <div class="welcome-icon">📝</div>
+            <h2>Новая вкладка</h2>
+            <p>Выберите файл из боковой панели или перейдите по вики-ссылке</p>
+        </div>`;
+    updateStatusBar();
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
 // WIKI LINKS
 // ══════════════════════════════════════════════════════════════════════════════
 
 function attachWikiLinkHandlers() {
     document.querySelectorAll('.wiki-link').forEach(link => {
-        link.addEventListener('click', e => {
+        const name = link.getAttribute('data-note');
+        const file = fileStructure.find(i =>
+            i.path.split('/').pop().replace(/\.(md|markdown)$/i,'').toLowerCase() === name.toLowerCase()
+            && i.type === 'blob'
+        );
+
+        // Style unresolved links differently (like Obsidian)
+        if (!file) {
+            link.classList.add('wiki-link-unresolved');
+            link.title = `Создать заметку: ${name}`;
+        }
+
+        link.addEventListener('click', async e => {
             e.preventDefault();
-            const name = link.getAttribute('data-note');
-            const file = fileStructure.find(i =>
-                i.path.split('/').pop().replace(/\.(md|markdown)$/i,'').toLowerCase() === name.toLowerCase()
-                && i.type === 'blob'
-            );
             if (file) {
-                loadFile(file.path);
-                document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
-                const ti = document.querySelector(`.tree-item[data-path="${file.path}"]`);
-                if (ti) {
-                    ti.classList.add('active');
-                    ti.scrollIntoView({ behavior:'smooth', block:'nearest' });
-                }
+                // Navigate to existing note (Ctrl+click → new tab)
+                openFileInTab(file.path, e.ctrlKey || e.metaKey);
+            } else {
+                // Create new note (like Obsidian)
+                await createNoteFromWikiLink(name);
             }
         });
     });
+}
+
+async function createNoteFromWikiLink(noteName) {
+    if (!getTokenLocally()) {
+        openTokenModal();
+        showToast('Сначала введите токен для создания заметок', 'error');
+        return;
+    }
+
+    const api = getGithubAPI();
+    if (!api) return;
+
+    // Determine path — put in root or same folder as current file
+    const folder = currentFile ? currentFile.split('/').slice(0, -1).join('/') : '';
+    const filePath = folder ? `${folder}/${noteName}.md` : `${noteName}.md`;
+
+    // Check it really doesn't exist (case-insensitive)
+    const exists = fileStructure.find(i =>
+        i.path.toLowerCase() === filePath.toLowerCase() && i.type === 'blob'
+    );
+    if (exists) {
+        loadFile(exists.path);
+        return;
+    }
+
+    showToast(`Создаю заметку «${noteName}»...`);
+
+    try {
+        const initialContent = `# ${noteName}\n\n`;
+        const res = await fetch(`${api}/contents/${filePath}`, {
+            method: 'PUT',
+            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                message: `Create ${noteName}.md`,
+                content: encodeBase64UTF8(initialContent)
+            })
+        });
+
+        if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.message || `HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        showToast(`Заметка «${noteName}» создана ✓`);
+
+        // Add to fileStructure so it appears in tree immediately
+        fileStructure.push({ path: filePath, type: 'blob', sha: data.content.sha });
+
+        // Pre-cache it
+        const fileName   = filePath.split('/').pop();
+        const folderPath = filePath.split('/').slice(0, -1).join(' / ');
+        const processed  = initialContent.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
+            const [lp, dt] = link.split('|');
+            return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt||lp).trim()}</a>`;
+        });
+        fileCache.set(filePath, {
+            fileName, folderPath,
+            html: `<div class="markdown-content">${marked.parse(processed)}</div>`,
+            raw: initialContent,
+            sha: data.content.sha
+        });
+        linkCache.set(filePath, []);
+
+        // Re-render tree and navigate
+        renderFileTree();
+        loadFile(filePath);
+        setTimeout(() => {
+            const ti = document.querySelector(`.tree-item[data-path="${filePath}"]`);
+            if (ti) {
+                ti.classList.add('active');
+                ti.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }, 100);
+
+    } catch (err) {
+        console.error(err);
+        showToast(`Ошибка создания: ${err.message}`, 'error');
+    }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -1309,13 +1742,7 @@ function renderGraph(mdFiles) {
             }))
         .on('click', (e, d) => {
             closeGraph();
-            loadFile(d.id);
-            document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
-            const ti = document.querySelector(`.tree-item[data-path="${d.id}"]`);
-            if (ti) {
-                ti.classList.add('active');
-                ti.scrollIntoView({ behavior:'smooth', block:'nearest' });
-            }
+            openFileInTab(d.id, e.ctrlKey || e.metaKey);
         });
 
     nodeSel.append('circle')
@@ -1383,6 +1810,16 @@ document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'r' && !isEditMode) {
         e.preventDefault();
         refreshRepository();
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key === 't') {
+        e.preventDefault();
+        createNewTab();
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key === 'w' && !isEditMode) {
+        e.preventDefault();
+        if (activeTabId) closeTab(activeTabId);
     }
 });
 
