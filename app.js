@@ -901,9 +901,28 @@ async function loadFile(path, forceReload = false) {
 
     if (!forceReload && fileCache.has(path)) {
         const c = fileCache.get(path);
-        displayContent(c.fileName, c.folderPath, c.html);
+        // ── FIX: set currentFile BEFORE displayContent so CM renders the right file ──
+        currentFile    = path;
         currentFileSha = c.sha;
-        currentFile = path;
+
+        // Check for a pending draft and restore it if present
+        if (typeof AS !== 'undefined' && AS.hasPendingDraft(path, c.raw)) {
+            const draft = AS.load(path);
+            // Load draft into editor but keep GitHub version in cache
+            displayContent(c.fileName, c.folderPath, c.html);
+            // After editor is created, inject draft content
+            setTimeout(() => {
+                if (typeof leSetContent === 'function' && currentFile === path) {
+                    leSetContent(draft.content);
+                    _leDirty = true;
+                    if (typeof _leOnDirty === 'function') _leOnDirty();
+                }
+            }, 80);
+        } else {
+            displayContent(c.fileName, c.folderPath, c.html);
+        }
+
+        setEditButtons(true);
         setEditButtons(true);
         // Restore scroll position
         const body = document.querySelector('.content-body');
@@ -1003,16 +1022,42 @@ function displayContent(fileName, folderPath, html) {
         } else {
             fp.innerHTML = `<span class="nav-fname" title="Нажмите чтобы переименовать">${fileName}</span>`;
         }
-        // Inline rename on click
         const fnameEl = fp.querySelector('.nav-fname');
         if (fnameEl && isMarkdown(currentFile)) {
             fnameEl.addEventListener('click', () => startInlineRename(fnameEl, fileName));
         }
     }
 
-    document.getElementById('contentArea').innerHTML = `<div class="fade-in">${html}</div>`;
+    const contentArea = document.getElementById('contentArea');
+    const cached = currentFile ? fileCache.get(currentFile) : null;
+
+    // ── Live Editor mode: use CodeMirror for all editable files ──
+    if (cached && cached.raw !== undefined && window.CodeMirror) {
+        contentArea.innerHTML = '';
+        leCreate(contentArea, cached.raw, currentFile);
+        // Edit button not needed — always editable
+        document.getElementById('editBtn').style.display   = 'none';
+        document.getElementById('saveBtn').style.display   = 'none';
+        document.getElementById('cancelBtn').style.display = 'none';
+        isEditMode = false;
+        updateStatusBar();
+        syncTreeHighlight(currentFile);   // ← always sync after render
+        return;
+    }
+
+    // ── Fallback: static HTML ──
+    contentArea.innerHTML = `<div class="fade-in">${html}</div>`;
     attachWikiLinkHandlers();
     updateStatusBar();
+    syncTreeHighlight(currentFile);       // ← always sync after render
+}
+
+// ── Sync sidebar tree highlight to match the currently open file ──
+function syncTreeHighlight(path) {
+    if (!path) return;
+    document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
+    const ti = document.querySelector(`.tree-item[data-path="${path}"]`);
+    if (ti) { ti.classList.add('active'); ti.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 }
 
 function setEditButtons(show) {
@@ -1381,6 +1426,12 @@ function createNewTab() {
 }
 
 function openFileInTab(path, newTab = false) {
+    // Auto-save draft of current file before leaving
+    if (currentFile && typeof AS !== 'undefined' && typeof leGetContent === 'function') {
+        const content = leGetContent();
+        if (content !== null) AS.save(currentFile, content);
+    }
+
     if (isEditMode) cancelEdit();
 
     if (newTab) {
@@ -1400,14 +1451,16 @@ function openFileInTab(path, newTab = false) {
 
     renderTabBar();
     loadFile(path);
-
-    // Sync tree highlight
-    document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
-    const ti = document.querySelector(`.tree-item[data-path="${path}"]`);
-    if (ti) { ti.classList.add('active'); ti.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    // Tree highlight is handled inside displayContent via syncTreeHighlight()
 }
 
 function switchTab(tabId) {
+    // Save draft of current file before switching
+    if (currentFile && typeof AS !== 'undefined' && typeof leGetContent === 'function') {
+        const content = leGetContent();
+        if (content !== null) AS.save(currentFile, content);
+    }
+
     // Save scroll position of current tab
     if (activeTabId) {
         const body = document.querySelector('.content-body');
@@ -1421,9 +1474,7 @@ function switchTab(tabId) {
     const tab = tabs.find(t => t.id === tabId);
     if (tab && tab.path) {
         loadFile(tab.path);
-        document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
-        const ti = document.querySelector(`.tree-item[data-path="${tab.path}"]`);
-        if (ti) { ti.classList.add('active'); ti.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+        // Tree highlight handled by displayContent → syncTreeHighlight
     } else {
         showEmptyTab();
         document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('active'));
