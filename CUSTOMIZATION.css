@@ -1,0 +1,291 @@
+/* ═══════════════════════════════════════════════════════════
+   CUSTOMIZATION.CSS - Опции кастомизации дизайна
+   ═══════════════════════════════════════════════════════════
+   
+   Скопируйте нужные стили в <style> секцию index.html
+   или создайте отдельный файл styles.css
+*/
+
+/* ─────────────────────────────────────────────────────────
+   ЦВЕТОВЫЕ ТЕМЫ
+   ───────────────────────────────────────────────────────── */
+
+/* ТЕМА 1: Оригинальная (Земляная) - уже используется */
+:root {
+    --color-earth: #A67B5B;
+    --color-sage: #8B9D83;
+    --color-clay: #D4A574;
+    --color-cream: #F5F1E8;
+    --color-charcoal: #2D3142;
+    --color-rust: #C94C3E;
+}
+
+/* ТЕМА 2: Ocean (Океанская) */
+/*
+:root {
+    --color-earth: #2C5F8D;
+    --color-sage: #4A7BA7;
+    --color-clay: #7BAFD4;
+    --color-cream: #E8F4F8;
+    --color-charcoal: #1B2838;
+    --color-rust: #D97642;
+}
+*/
+
+/* ТЕМА 3: Forest (Лесная) */
+/*
+:root {
+    --color-earth: #2D5016;
+    --color-sage: #4A7C2E;
+    --color-clay: #7BA85C;
+    --color-cream: #F0F5E8;
+    --color-charcoal: #1A2614;
+    --color-rust: #D94C2E;
+}
+*/
+
+/* ТЕМА 4: Purple Haze (Фиолетовая дымка) */
+/*
+:root {
+    --color-earth: #6B4C8A;
+    --color-sage: #8B7BA7;
+    --color-clay: #B39CD0;
+    --color-cream: #F5F0FA;
+    --color-charcoal: #2A1B3D;
+    --color-rust: #E94C89;
+}
+*/
+
+/* ТЕМА 5: Monochrome (Монохром) */
+/*
+:root {
+    --color-earth: #2C2C2C;
+    --color-sage: #666666;
+    --color-clay: #999999;
+    --color-cream: #F5F5F5;
+    --color-charcoal: #1A1A1A;
+    --color-rust: #E53935;
+}
+*/
+
+/* ─────────────────────────────────────────────────────────
+   ШРИФТЫ
+   ───────────────────────────────────────────────────────── */
+
+/* Альтернатива 1: Playfair Display + Open Sans */
+/*
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Open+Sans:wght@300;400;500;600&display=swap');
+
+body {
+    font-family: 'Open Sans', sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    font-family: 'Playfair Display', serif;
+}
+*/
+
+/* Альтернатива 2: Merriweather + Lato */
+/*
+@import url('https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&family=Lato:wght@300;400;700&display=swap');
+
+body {
+    font-family: 'Lato', sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    font-family: 'Merriweather', serif;
+}
+*/
+
+/* Альтернатива 3: Space Grotesk (моноширинный стиль) */
+/*
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Space+Mono&display=swap');
+
+body {
+    font-family: 'Space Grotesk', sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+}
+*/
+
+/* ─────────────────────────────────────────────────────────
+   LAYOUT ВАРИАНТЫ
+   ───────────────────────────────────────────────────────── */
+
+/* Узкая боковая панель (200px вместо 320px) */
+/*
+.app-container {
+    grid-template-columns: 200px 1fr;
+}
+*/
+
+/* Широкая боковая панель (400px) */
+/*
+.app-container {
+    grid-template-columns: 400px 1fr;
+}
+*/
+
+/* Полноэкранный контент (скрыть sidebar по умолчанию) */
+/*
+.sidebar {
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+}
+
+.sidebar:hover {
+    transform: translateX(0);
+}
+*/
+
+/* ─────────────────────────────────────────────────────────
+   ФОНЫ
+   ───────────────────────────────────────────────────────── */
+
+/* Тёмный фон */
+/*
+body {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+    color: #eee;
+}
+
+.sidebar {
+    background: rgba(0, 0, 0, 0.4);
+}
+
+.markdown-content {
+    background: rgba(30, 30, 30, 0.8);
+    color: #eee;
+}
+*/
+
+/* Паттерн фона */
+/*
+body {
+    background-image: 
+        linear-gradient(135deg, #F5F1E8 0%, #E8DFD0 100%),
+        url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23A67B5B' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+*/
+
+/* ─────────────────────────────────────────────────────────
+   АНИМАЦИИ
+   ───────────────────────────────────────────────────────── */
+
+/* Убрать все анимации (для производительности) */
+/*
+* {
+    animation: none !important;
+    transition: none !important;
+}
+*/
+
+/* Более быстрые анимации */
+/*
+* {
+    transition-duration: 0.1s !important;
+}
+*/
+
+/* Более медленные, плавные анимации */
+/*
+* {
+    transition-duration: 0.5s !important;
+}
+*/
+
+/* ─────────────────────────────────────────────────────────
+   ШИРИНА КОНТЕНТА
+   ───────────────────────────────────────────────────────── */
+
+/* Узкий контент (для лучшей читаемости) */
+/*
+.markdown-content {
+    max-width: 600px;
+}
+*/
+
+/* Широкий контент */
+/*
+.markdown-content {
+    max-width: 1000px;
+}
+*/
+
+/* Полная ширина */
+/*
+.markdown-content {
+    max-width: 100%;
+}
+*/
+
+/* ─────────────────────────────────────────────────────────
+   РАЗМЕР ШРИФТА
+   ───────────────────────────────────────────────────────── */
+
+/* Крупный шрифт */
+/*
+.markdown-content p {
+    font-size: 18px;
+    line-height: 1.9;
+}
+*/
+
+/* Мелкий шрифт */
+/*
+.markdown-content p {
+    font-size: 14px;
+    line-height: 1.7;
+}
+*/
+
+/* ─────────────────────────────────────────────────────────
+   ДОПОЛНИТЕЛЬНЫЕ ЭФФЕКТЫ
+   ───────────────────────────────────────────────────────── */
+
+/* Тени для глубины */
+/*
+.sidebar {
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.1);
+}
+
+.markdown-content {
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.12);
+}
+*/
+
+/* Размытие фона (glassmorphism) */
+/*
+.sidebar, .markdown-content {
+    backdrop-filter: blur(40px);
+}
+*/
+
+/* Скругленные углы */
+/*
+.markdown-content {
+    border-radius: 24px;
+}
+
+.tree-item {
+    border-radius: 12px;
+}
+*/
+
+/* ═══════════════════════════════════════════════════════════
+   КАК ПРИМЕНИТЬ:
+   
+   1. Выберите нужные стили
+   2. Раскомментируйте (уберите /* и */)
+   3. Скопируйте в секцию <style> в index.html
+   
+   ИЛИ
+   
+   1. Создайте файл styles.css
+   2. Добавьте в index.html: <link rel="stylesheet" href="styles.css">
+   3. Вставьте выбранные стили в styles.css
+   ═══════════════════════════════════════════════════════════ */
