@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leaf — Ваш второй мозг на GitHub</title>
+  <meta name="description" content="Leaf — Markdown редактор заметок для разработчиков. Ваши данные хранятся прямо в GitHub.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='3' y='8' width='19' height='21' rx='2.5' fill='%237c6af7' opacity='.25'/><rect x='7' y='4' width='19' height='21' rx='2.5' fill='%237c6af7'/><line x1='11' y1='11' x2='21' y2='11' stroke='white' stroke-width='1.6' stroke-linecap='round' opacity='.7'/><line x1='11' y1='15' x2='21' y2='15' stroke='white' stroke-width='1.6' stroke-linecap='round' opacity='.7'/><line x1='11' y1='19' x2='18' y2='19' stroke='white' stroke-width='1.6' stroke-linecap='round' opacity='.7'/></svg>">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg:        #111214;
+  --bg2:       #16171a;
+  --surface:   #1e1f23;
+  --surface2:  #252629;
+  --border:    rgba(255,255,255,.07);
+  --border-md: rgba(255,255,255,.11);
+  --text:      #e0e2e6;
+  --text-dim:  #8a8c98;
+  --text-muted:#50515c;
+  --accent:    #7c6af7;
+  --accent2:   #a592ff;
+  --accent-dim:rgba(124,106,247,.14);
+  --green:     #3ec88c;
+  --r:5px; --r-lg:12px; --r-xl:18px;
+}
+body {
+  font-family: 'IBM Plex Sans', sans-serif;
+  background: var(--bg); color: var(--text);
+  overflow-x: hidden; line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+
+/* ── NAV ── */
+nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  height: 58px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 clamp(16px, 4vw, 56px);
+  background: rgba(17,18,20,.85);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.nav-logo { display: flex; align-items: center; gap: 9px; font-size: 18px; font-weight: 700; letter-spacing: -.3px; color: var(--text); }
+.nav-logo svg { width: 28px; height: 28px; }
+.nav-links { display: flex; align-items: center; gap: 26px; font-size: 13.5px; color: var(--text-dim); }
+.nav-links a:hover { color: var(--text); }
+.nav-cta {
+  display: flex; align-items: center; gap: 8px;
+}
+.btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: var(--r); font-size: 13.5px; font-weight: 500; font-family: inherit; cursor: pointer; border: 1px solid transparent; transition: all .15s ease; }
+.btn-ghost { background: transparent; border-color: var(--border-md); color: var(--text-dim); }
+.btn-ghost:hover { background: rgba(255,255,255,.06); color: var(--text); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 2px 14px rgba(124,106,247,.35); }
+.btn-primary:hover { background: #8d7cf9; box-shadow: 0 4px 20px rgba(124,106,247,.45); transform: translateY(-1px); }
+.btn-outline { background: var(--accent-dim); border-color: rgba(124,106,247,.35); color: var(--accent2); }
+.btn-outline:hover { background: rgba(124,106,247,.22); transform: translateY(-1px); }
+
+/* ── SECTIONS ── */
+section { padding: clamp(64px,10vw,120px) clamp(16px,4vw,56px); }
+.container { max-width: 1080px; margin: 0 auto; }
+
+/* ── HERO ── */
+.hero { padding-top: calc(58px + clamp(64px,10vw,100px)); text-align: center; }
+.hero-badge {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: var(--accent-dim); border: 1px solid rgba(124,106,247,.25);
+  color: var(--accent2); font-size: 12px; font-weight: 500;
+  padding: 5px 13px; border-radius: 20px; margin-bottom: 28px;
+}
+.hero-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.8)} }
+h1.hero-title {
+  font-size: clamp(38px, 6vw, 68px); font-weight: 700; line-height: 1.1;
+  letter-spacing: -.03em; color: var(--text); margin-bottom: 20px;
+}
+h1.hero-title .accent { color: var(--accent2); }
+.hero-sub { font-size: clamp(15px, 2vw, 18px); color: var(--text-dim); max-width: 560px; margin: 0 auto 36px; line-height: 1.7; }
+.hero-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 56px; }
+.hero-btns .btn { font-size: 14.5px; padding: 11px 26px; }
+
+/* App mockup */
+.mockup-wrap { position: relative; max-width: 860px; margin: 0 auto; }
+.mockup-glow {
+  position: absolute; inset: -40px;
+  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(124,106,247,.18), transparent 70%);
+  pointer-events: none;
+}
+.mockup {
+  background: var(--surface); border: 1px solid var(--border-md);
+  border-radius: var(--r-xl); overflow: hidden;
+  box-shadow: 0 40px 120px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.05);
+  position: relative; z-index: 1;
+}
+.mockup-bar {
+  height: 38px; background: var(--bg2); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 16px; gap: 6px;
+}
+.mockup-dot { width: 11px; height: 11px; border-radius: 50%; }
+.mockup-body { display: flex; height: 340px; }
+.mockup-sidebar {
+  width: 200px; background: var(--bg2); border-right: 1px solid var(--border);
+  padding: 10px 8px; flex-shrink: 0;
+}
+.mockup-file { height: 26px; border-radius: 4px; margin-bottom: 3px; display: flex; align-items: center; padding: 0 8px; gap: 7px; font-size: 11px; color: var(--text-dim); }
+.mockup-file.active { background: rgba(124,106,247,.12); color: var(--accent2); }
+.mockup-file-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .6; flex-shrink: 0; }
+.mockup-main { flex: 1; padding: 24px 28px; }
+.mockup-h1 { height: 22px; width: 60%; background: rgba(255,255,255,.12); border-radius: 4px; margin-bottom: 14px; }
+.mockup-line { height: 11px; background: rgba(255,255,255,.06); border-radius: 3px; margin-bottom: 8px; }
+.mockup-line.short { width: 70%; }
+.mockup-line.med { width: 85%; }
+.mockup-code { background: rgba(0,0,0,.35); border: 1px solid var(--border); border-radius: 5px; padding: 10px 14px; margin: 14px 0; }
+.mockup-code-line { height: 10px; background: rgba(124,106,247,.25); border-radius: 3px; margin-bottom: 6px; width: 75%; }
+.mockup-code-line.c2 { background: rgba(62,200,140,.2); width: 55%; }
+.mockup-code-line.c3 { background: rgba(232,198,109,.15); width: 65%; }
+
+/* ── FEATURES ── */
+.features-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px; margin-top: 48px;
+}
+.feature-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-lg); padding: 24px;
+  transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+.feature-card:hover { border-color: rgba(124,106,247,.35); transform: translateY(-3px); box-shadow: 0 12px 40px rgba(0,0,0,.4); }
+.feature-icon {
+  width: 40px; height: 40px; border-radius: var(--r);
+  background: var(--accent-dim); border: 1px solid rgba(124,106,247,.2);
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 14px; font-size: 20px;
+}
+.feature-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 7px; }
+.feature-desc { font-size: 13px; color: var(--text-dim); line-height: 1.7; }
+
+/* ── HOW IT WORKS ── */
+.how-steps { display: flex; gap: 0; position: relative; margin-top: 48px; }
+.how-steps::before {
+  content:''; position: absolute; top: 26px; left: 26px; right: 26px; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border-md) 20%, var(--border-md) 80%, transparent);
+}
+.how-step { flex: 1; text-align: center; padding: 0 16px; position: relative; }
+.how-num {
+  width: 52px; height: 52px; border-radius: 50%; margin: 0 auto 18px;
+  background: var(--surface); border: 1px solid var(--border-md);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; position: relative; z-index: 1;
+}
+.how-step.highlight .how-num { background: var(--accent-dim); border-color: rgba(124,106,247,.4); }
+.how-step-title { font-size: 14.5px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+.how-step-desc { font-size: 12.5px; color: var(--text-dim); line-height: 1.7; }
+
+/* ── SHORTCUTS ── */
+.shortcuts-table { margin-top: 36px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 600px; margin-inline: auto; }
+.shortcut-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); }
+.shortcut-row kbd { background: rgba(255,255,255,.08); border: 1px solid var(--border-md); border-radius: 4px; padding: 2px 8px; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--text); white-space: nowrap; flex-shrink: 0; }
+.shortcut-row span { font-size: 12.5px; color: var(--text-dim); }
+
+/* ── CTA BANNER ── */
+.cta-banner {
+  background: linear-gradient(135deg, rgba(124,106,247,.12), rgba(165,146,255,.06));
+  border: 1px solid rgba(124,106,247,.2); border-radius: var(--r-xl);
+  padding: clamp(36px,6vw,64px) clamp(24px,5vw,72px);
+  text-align: center;
+}
+.cta-banner h2 { font-size: clamp(24px,4vw,36px); font-weight: 700; color: var(--text); letter-spacing: -.4px; margin-bottom: 12px; }
+.cta-banner p { font-size: 14.5px; color: var(--text-dim); margin-bottom: 28px; }
+
+/* ── FOOTER ── */
+footer { border-top: 1px solid var(--border); padding: 28px clamp(16px,4vw,56px); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.footer-logo { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; color: var(--text-dim); }
+.footer-logo svg { width: 20px; height: 20px; }
+footer p { font-size: 12px; color: var(--text-muted); }
+
+/* ── SECTION LABELS ── */
+.section-label { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--accent2); margin-bottom: 14px; }
+.section-label::before, .section-label::after { content:''; height:1px; width:32px; background: rgba(124,106,247,.3); }
+h2.section-title { font-size: clamp(24px,4vw,34px); font-weight: 700; color: var(--text); text-align: center; letter-spacing: -.4px; }
+.section-sub { text-align: center; font-size: 14px; color: var(--text-dim); margin-top: 10px; }
+
+/* Responsive */
+@media(max-width:640px){
+  .nav-links{display:none}
+  .how-steps{flex-direction:column;gap:24px}.how-steps::before{display:none}
+  .shortcuts-table{grid-template-columns:1fr}
+  footer{flex-direction:column;text-align:center}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">
+    <svg viewBox="0 0 44 44" fill="none">
+      <rect x="4" y="11" width="26" height="30" rx="3.5" fill="rgba(124,106,247,0.12)" stroke="rgba(124,106,247,0.35)" stroke-width="1.5"/>
+      <rect x="9" y="6" width="26" height="30" rx="3.5" fill="rgba(124,106,247,0.85)"/>
+      <line x1="15" y1="15" x2="29" y2="15" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" stroke-linecap="round"/>
+      <line x1="15" y1="21" x2="29" y2="21" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" stroke-linecap="round"/>
+      <line x1="15" y1="27" x2="24" y2="27" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>
+    Leaf
+  </div>
+  <div class="nav-links">
+    <a href="#features">Возможности</a>
+    <a href="#how">Как это работает</a>
+    <a href="#shortcuts">Шорткаты</a>
+  </div>
+  <div class="nav-cta">
+    <a class="btn btn-primary" href="index.html">Открыть приложение →</a>
+  </div>
+</nav>
+
+<section class="hero">
+  <div class="container">
+    <div class="hero-badge"><span class="hero-badge-dot"></span> Бесплатно и open-source</div>
+    <h1 class="hero-title">Ваш второй мозг<br><span class="accent">хранится у вас</span></h1>
+    <p class="hero-sub">Markdown-редактор заметок для разработчиков. Пишите в браузере — всё автоматически сохраняется прямо в вашем GitHub репозитории.</p>
+    <div class="hero-btns">
+      <a class="btn btn-primary" href="index.html">Начать работу →</a>
+      <a class="btn btn-ghost" href="https://github.com" target="_blank">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+        GitHub
+      </a>
+    </div>
+
+    <div class="mockup-wrap">
+      <div class="mockup-glow"></div>
+      <div class="mockup">
+        <div class="mockup-bar">
+          <div class="mockup-dot" style="background:#e05870"></div>
+          <div class="mockup-dot" style="background:#e8a648;margin-left:5px"></div>
+          <div class="mockup-dot" style="background:#3ec88c;margin-left:5px"></div>
+          <div style="flex:1;height:18px;background:rgba(255,255,255,.04);border-radius:3px;margin-left:16px;max-width:220px"></div>
+        </div>
+        <div class="mockup-body">
+          <div class="mockup-sidebar">
+            <div class="mockup-file" style="color:var(--text-muted);font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.7px;padding:8px 8px 4px">📁 my-notes</div>
+            <div class="mockup-file active"><span class="mockup-file-dot"></span>README.md</div>
+            <div class="mockup-file"><span class="mockup-file-dot"></span>ideas.md</div>
+            <div class="mockup-file"><span class="mockup-file-dot"></span>projects.md</div>
+            <div class="mockup-file"><span class="mockup-file-dot"></span>journal.md</div>
+            <div class="mockup-file" style="margin-top:8px;color:var(--text-muted);font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.7px">📁 archive</div>
+            <div class="mockup-file"><span class="mockup-file-dot"></span>2024.md</div>
+            <div class="mockup-file"><span class="mockup-file-dot"></span>2023.md</div>
+          </div>
+          <div class="mockup-main">
+            <div class="mockup-h1"></div>
+            <div class="mockup-line med"></div>
+            <div class="mockup-line short"></div>
+            <div class="mockup-line" style="width:90%"></div>
+            <div class="mockup-code">
+              <div class="mockup-code-line"></div>
+              <div class="mockup-code-line c2"></div>
+              <div class="mockup-code-line c3"></div>
+              <div class="mockup-code-line" style="width:40%"></div>
+            </div>
+            <div class="mockup-line short"></div>
+            <div class="mockup-line" style="width:80%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="container">
+    <div class="section-label">Возможности</div>
+    <h2 class="section-title">Всё что нужно разработчику</h2>
+    <p class="section-sub">Никаких платных подписок. Никаких проприетарных форматов. Только ваш Markdown на вашем GitHub.</p>
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="feature-icon">📁</div>
+        <div class="feature-title">GitHub-хранилище</div>
+        <div class="feature-desc">Ваши заметки — это обычные <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea;background:rgba(255,255,255,.07);padding:1px 4px;border-radius:3px">.md</code> файлы в вашем репозитории. Полный контроль, версионирование через git, нет vendor lock-in.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">✍️</div>
+        <div class="feature-title">Live Markdown редактор</div>
+        <div class="feature-desc">Редактор на базе CodeMirror 5 с разделённым превью. Видите результат в реальном времени — прямо как в Obsidian, но в браузере.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🔗</div>
+        <div class="feature-title">Wiki-ссылки [[...]]</div>
+        <div class="feature-desc">Связывайте заметки через <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea;background:rgba(255,255,255,.07);padding:1px 4px;border-radius:3px">[[Название заметки]]</code>. Leaf автоматически превращает их в кликабельные ссылки и строит граф связей.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🕸️</div>
+        <div class="feature-title">Граф связей</div>
+        <div class="feature-desc">Интерактивная D3-визуализация всех ваших заметок и связей между ними. Нажмите на узел — откроется файл.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">⚡</div>
+        <div class="feature-title">Командная палитра</div>
+        <div class="feature-desc">Нажмите <kbd style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:3px;padding:1px 6px;font-size:11px">Ctrl+K</kbd> — мгновенный поиск по всем файлам и командам. Не нужно тыкать мышкой.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">💾</div>
+        <div class="feature-title">Автосохранение черновиков</div>
+        <div class="feature-desc">Черновики сохраняются в localStorage браузера — ничего не потеряется если вы закрыли вкладку. Коммит в GitHub — осознанное действие.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how" style="background:var(--bg2)">
+  <div class="container">
+    <div class="section-label">Как это работает</div>
+    <h2 class="section-title">Начните за 3 минуты</h2>
+    <p class="section-sub">Никакой установки. Открыли браузер — уже работаете.</p>
+    <div class="how-steps">
+      <div class="how-step highlight">
+        <div class="how-num">🔑</div>
+        <div class="how-step-title">Войдите и добавьте токен</div>
+        <div class="how-step-desc">Войдите через Google или GitHub. Создайте GitHub Personal Access Token с правом <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea">repo</code> и добавьте его в Leaf.</div>
+      </div>
+      <div class="how-step highlight">
+        <div class="how-num">📁</div>
+        <div class="how-step-title">Подключите репозиторий</div>
+        <div class="how-step-desc">Введите адрес вашего GitHub репозитория в формате <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea">username/repo</code>. Leaf загрузит все ваши файлы.</div>
+      </div>
+      <div class="how-step highlight">
+        <div class="how-num">✍️</div>
+        <div class="how-step-title">Пишите заметки</div>
+        <div class="how-step-desc">Открывайте, редактируйте и создавайте <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea">.md</code> файлы. Ctrl+S — коммит прямо в GitHub.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="shortcuts">
+  <div class="container">
+    <div class="section-label">Шорткаты</div>
+    <h2 class="section-title">Быстрее без мыши</h2>
+    <div class="shortcuts-table">
+      <div class="shortcut-row"><kbd>Ctrl+K</kbd><span>Командная палитра</span></div>
+      <div class="shortcut-row"><kbd>Ctrl+S</kbd><span>Сохранить в GitHub</span></div>
+      <div class="shortcut-row"><kbd>Ctrl+T</kbd><span>Новая вкладка</span></div>
+      <div class="shortcut-row"><kbd>Ctrl+W</kbd><span>Закрыть вкладку</span></div>
+      <div class="shortcut-row"><kbd>Ctrl+R</kbd><span>Обновить репозиторий</span></div>
+      <div class="shortcut-row"><kbd>[[</kbd><span>Вставить ссылку на заметку</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="container">
+    <div class="cta-banner">
+      <h2>Готовы начать?</h2>
+      <p>Бесплатно. Без регистрации кредитки. Ваши данные — только у вас.</p>
+      <a class="btn btn-primary" href="index.html" style="font-size:15px;padding:12px 30px">Открыть Leaf →</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="footer-logo">
+    <svg viewBox="0 0 44 44" fill="none">
+      <rect x="4" y="11" width="26" height="30" rx="3.5" fill="rgba(124,106,247,0.12)" stroke="rgba(124,106,247,0.35)" stroke-width="1.5"/>
+      <rect x="9" y="6" width="26" height="30" rx="3.5" fill="rgba(124,106,247,0.85)"/>
+      <line x1="15" y1="15" x2="29" y2="15" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" stroke-linecap="round"/>
+      <line x1="15" y1="21" x2="29" y2="21" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" stroke-linecap="round"/>
+      <line x1="15" y1="27" x2="24" y2="27" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>
+    Leaf
+  </div>
+  <p>© 2025 Leaf. Markdown notes backed by GitHub.</p>
+</footer>
+</body>
+</html>

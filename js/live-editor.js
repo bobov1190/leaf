@@ -241,8 +241,6 @@ function _leOnClean() {
     const cancelBtn = document.getElementById('cancelBtn');
     if (saveBtn)   saveBtn.style.display   = 'none';
     if (cancelBtn) cancelBtn.style.display = 'none';
-    const editBtn = document.getElementById('editBtn');
-    if (editBtn)   editBtn.style.display   = 'none'; // not needed in live mode
 
     if (typeof setStatusMode === 'function') setStatusMode('read');
     isEditMode = false;

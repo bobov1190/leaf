@@ -1,0 +1,86 @@
+/* ═══════════════════════════════════════════════════════════════
+   VARIABLES.CSS — Design tokens
+   ═══════════════════════════════════════════════════════════════ */
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  /* ── Backgrounds ──────────────────────────────── */
+  --bg:         #1a1b1e;
+  --bg2:        #141517;
+  --bg3:        #111214;
+  --sidebar-bg: #1e1f23;
+  --surface:    #252629;
+  --surface2:   #2d2e33;
+
+  /* ── Borders ──────────────────────────────────── */
+  --border:       rgba(255,255,255,.07);
+  --border-faint: rgba(255,255,255,.04);
+  --border-med:   rgba(255,255,255,.11);
+
+  /* ── Text ─────────────────────────────────────── */
+  --text:       #e0e2e6;
+  --text-muted: #50515c;
+  --text-dim:   #8a8c98;
+  --text-body:  #c3c5cc;
+
+  /* ── Interactive ──────────────────────────────── */
+  --hover-bg:   rgba(255,255,255,.04);
+  --active-bg:  rgba(255,255,255,.08);
+  --pressed-bg: rgba(255,255,255,.13);
+
+  /* ── Accent ───────────────────────────────────── */
+  --accent:      #7c6af7;
+  --accent-dim:  rgba(124,106,247,.13);
+  --accent-glow: rgba(124,106,247,.22);
+  --accent-text: #a592ff;
+
+  /* ── Status ───────────────────────────────────── */
+  --green:  #3ec88c;
+  --red:    #e05870;
+  --yellow: #e8a648;
+
+  /* ── Layout ───────────────────────────────────── */
+  --sidebar-w: 252px;
+  --tab-h:    34px;
+  --nav-h:    40px;
+  --status-h: 24px;
+
+  /* ── Tokens ───────────────────────────────────── */
+  --r:    5px;
+  --r-sm: 3px;
+  --r-lg: 9px;
+  --r-xl: 13px;
+
+  /* ── Transitions ──────────────────────────────── */
+  --t:      .13s ease;
+  --t-med:  .2s ease;
+  --t-slow: .28s ease;
+}
+
+/* ── Base ─────────────────────────────────────────── */
+body {
+  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  height: 100vh;
+  font-size: 13.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Scrollbar ────────────────────────────────────── */
+::-webkit-scrollbar       { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,.09); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.17); }
+
+/* ── Keyframes ────────────────────────────────────── */
+@keyframes spin   { to { transform: rotate(360deg); } }
+@keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+@keyframes fadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+@keyframes scaleIn { from { opacity:0; transform:scale(.96); } to { opacity:1; transform:scale(1); } }
+
+.fade-in { animation: fadeIn .15s ease; }

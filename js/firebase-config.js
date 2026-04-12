@@ -2,13 +2,6 @@
 // Firebase Configuration
 // ═══════════════════════════════════════════════════════════════════════════════
 
-// 🔥 ИНСТРУКЦИЯ: Замени эти значения своими из Firebase Console
-// 1. Зайди на https://console.firebase.google.com/
-// 2. Выбери проект "studybox-startup"
-// 3. Перейди в Project Settings (⚙️ → Project settings)
-// 4. Скролль вниз до "Your apps" → выбери Web app или создай новый
-// 5. Скопируй firebaseConfig объект и вставь ниже
-
 const firebaseConfig = {
   apiKey: "AIzaSyDPTQBMoOiG2jlQ46j0f-lIQVBydeCFcsQ",
   authDomain: "studybox-startup.firebaseapp.com",
@@ -19,7 +12,6 @@ const firebaseConfig = {
   measurementId: "G-TJT1FS7NC2"
 };
 
-
 // Инициализация Firebase
 const app = firebase.initializeApp(firebaseConfig);
 
@@ -27,9 +19,9 @@ const app = firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.firestore();
 
-// Настройка провайдеров для авторизации
-const googleProvider = new firebase.auth.GoogleAuthProvider();
+// GitHub провайдер с repo scope — токен будет получен автоматически при логине
 const githubProvider = new firebase.auth.GithubAuthProvider();
+githubProvider.addScope('repo'); // доступ на чтение и запись репозиториев
 
 // Настройка Firestore для работы офлайн
 db.enablePersistence()

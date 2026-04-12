@@ -51,18 +51,47 @@ function cancelEdit() {
         displayContent(cached.fileName, cached.folderPath, cached.html);
     }
 
-    // Hide save/cancel, hide edit button (live mode has no edit button)
+    // Hide save/cancel buttons (live mode)
     document.getElementById('saveBtn').style.display   = 'none';
     document.getElementById('cancelBtn').style.display = 'none';
-    document.getElementById('editBtn').style.display   = 'none';
     setStatusMode('read');
 
     const posEl = document.getElementById('statusEditorPos');
     if (posEl) { posEl.textContent = ''; posEl.classList.remove('visible'); }
 }
 
-// ── saveFile: get content from CM5, save to GitHub ────────────────────────────
+// ── saveFile: get content from CM5, save to GitHub (or sandbox) ──────────────
 async function saveFile() {
+    // ── Sandbox mode: save to localStorage ────────────────────────────────────
+    if (window.currentUser && window.currentUser.isAnonymous) {
+        let newContent = typeof leGetContent === 'function' ? leGetContent() : null;
+        if (newContent === null) {
+            const ta = document.getElementById('mdEditor');
+            if (ta) newContent = ta.value; else return;
+        }
+        if (newContent !== null && currentFile) {
+            if (typeof sandboxSaveContent === 'function') sandboxSaveContent(currentFile, newContent);
+            const fileName   = currentFile.split('/').pop();
+            const folderPath = currentFile.split('/').slice(0, -1).join(' / ');
+            let html;
+            if (typeof isMarkdown === 'function' && isMarkdown(currentFile)) {
+                const processed = newContent.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
+                    const [lp, dt] = link.split('|');
+                    return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt||lp).trim()}</a>`;
+                });
+                html = `<div class="markdown-content">${marked.parse(processed)}</div>`;
+            } else {
+                html = typeof buildCodeView === 'function' ? buildCodeView(newContent, currentFile) : `<pre>${newContent}</pre>`;
+            }
+            fileCache.set(currentFile, { fileName, folderPath, html, raw: newContent, sha: 'sandbox' });
+            isEditMode = false; _editorDirty = false;
+            if (typeof leMarkClean === 'function') leMarkClean();
+            if (typeof renderTabBar === 'function') renderTabBar();
+            showToast('Сохранено (Sandbox) ✓', 'success');
+        }
+        return;
+    }
+
     if (!getTokenLocally()) { openTokenModal(); return; }
     if (!currentFile || !currentFileSha) return;
 
@@ -74,7 +103,7 @@ async function saveFile() {
     }
 
     const saveBtn = document.getElementById('saveBtn');
-    if (saveBtn) saveBtn.classList.add('loading');
+    if (saveBtn) saveBtn.classList.add('ib-loading');
 
     try {
         const api = getGithubAPI();
@@ -133,7 +162,7 @@ async function saveFile() {
         console.error(err);
         showToast(`Ошибка: ${err.message}`, 'error');
     } finally {
-        if (saveBtn) saveBtn.classList.remove('loading');
+        if (saveBtn) saveBtn.classList.remove('ib-loading');
     }
 }
 

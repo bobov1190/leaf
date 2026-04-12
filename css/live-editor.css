@@ -18,10 +18,10 @@
 /* ── CodeMirror base ── */
 .cm-s-notesld.CodeMirror {
     background: transparent;
-    color: #c5c6c8;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    font-size: 15px;
-    line-height: 1.8;
+    color: #c3c5cc;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14.5px;
+    line-height: 1.85;
     height: 100%;
     border: none;
     padding: 0;
