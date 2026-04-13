@@ -4,13 +4,11 @@
    ═══════════════════════════════════════════════════════════════ */
 
 /* ── AI Panel (right sidebar) ────────────────────── */
---ai-panel-w: 280px;
-
 .ai-panel {
   width: 0;
   min-width: 0;
   background: var(--sidebar-bg);
-  border-left: 1px solid var(--border);
+  border-left: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -20,11 +18,12 @@
   flex-shrink: 0;
 }
 .ai-panel.open {
-  width: 280px;
-  min-width: 280px;
+  width: var(--sidebar-w);
+  min-width: var(--sidebar-w);
+  border-left: 1px solid var(--border);
 }
 
-/* ── Panel Toggle (mirrors sidebar-toggle) ────────── */
+/* ── Panel Toggle (mirrors sidebar-toggle exactly) ── */
 .ai-panel-toggle {
   position: absolute;
   right: 0;
@@ -40,6 +39,9 @@
   z-index: 20;
   transition: right var(--t-slow), background var(--t), color var(--t);
   color: var(--text-muted);
+}
+.ai-panel-toggle.active {
+  right: var(--sidebar-w);
 }
 .ai-panel-toggle:hover { background: var(--hover-bg); color: var(--text-dim); }
 .ai-panel-toggle svg { width: 8px; height: 8px; transition: transform var(--t-med); }
@@ -296,10 +298,7 @@
 .ai-send-btn:disabled { opacity: .35; cursor: default; }
 .ai-send-btn svg { width: 13px; height: 13px; }
 .ai-input-hint {
-  font-size: 10px;
-  color: var(--text-muted);
-  text-align: right;
-  padding: 0 2px;
+  display: none;
 }
 
 /* ── Inline Widget (Ctrl+I) ───────────────────────── */

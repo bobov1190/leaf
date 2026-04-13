@@ -11,11 +11,11 @@ let aiInlineWidget = null;    // current CM line widget
 // ── API key helpers ───────────────────────────────────────────
 
 function getAiKey() {
-    return localStorage.getItem('leaf_ai_key') || '';
+    return localStorage.getItem('leaf_openrouter_key') || '';
 }
 
 function saveAiKey(key) {
-    localStorage.setItem('leaf_ai_key', key.trim());
+    localStorage.setItem('leaf_openrouter_key', key.trim());
 }
 
 // ── Panel open/close/toggle ───────────────────────────────────
@@ -25,7 +25,6 @@ function openAiPanel() {
     document.getElementById('aiPanel').classList.add('open');
     const tog = document.getElementById('aiPanelToggle');
     tog.classList.add('active');
-    tog.style.right = '280px';
     updateAiContextBadge();
     if (!getAiKey()) showAiKeyBanner();
     setTimeout(() => {
@@ -39,7 +38,6 @@ function closeAiPanel() {
     document.getElementById('aiPanel').classList.remove('open');
     const tog = document.getElementById('aiPanelToggle');
     tog.classList.remove('active');
-    tog.style.right = '0';
 }
 
 function toggleAiPanel() {
@@ -88,11 +86,11 @@ function showAiKeyBanner() {
     const banner = document.createElement('div');
     banner.className = 'ai-key-banner';
     banner.innerHTML =
-        `<strong style="color:var(--text)">API key required</strong><br>` +
-        `Enter your Anthropic key to enable the AI assistant.  ` +
-        `<a href="https://console.anthropic.com/account/keys" target="_blank" rel="noreferrer">Get a key ↗</a>` +
+        `<strong style="color:var(--text)">OpenRouter API key required</strong><br>` +
+        `Enter your OpenRouter key to enable AI. Free models available.  ` +
+        `<a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">Get a key ↗</a>` +
         `<div class="ai-key-input-row">` +
-          `<input class="ai-key-input" type="password" placeholder="sk-ant-…" id="aiKeyInput" autocomplete="off">` +
+          `<input class="ai-key-input" type="password" placeholder="sk-or-…" id="aiKeyInput" autocomplete="off">` +
           `<button class="ai-key-save-btn" id="aiKeySaveBtn">Save</button>` +
         `</div>`;
     list.prepend(banner);
@@ -179,32 +177,7 @@ function clearAiConversation() {
 
 function renderAiEmptyState() {
     const list = document.getElementById('aiMessagesList');
-    const hints = [
-        'Summarize this note',
-        'Find action items',
-        'Improve the writing',
-        'Explain this to me',
-    ];
-    const hintHtml = hints.map(h =>
-        `<div class="ai-empty-hint-pill" data-hint="${escapeHtml(h)}">${escapeHtml(h)}</div>`
-    ).join('');
-    list.innerHTML =
-        `<div class="ai-empty-state">` +
-          `<div class="ai-empty-icon">✨</div>` +
-          `<div class="ai-empty-title">AI Assistant</div>` +
-          `<div class="ai-empty-sub">Ask anything about your notes — or just chat.</div>` +
-          `<div class="ai-empty-hints">${hintHtml}</div>` +
-        `</div>`;
-    // Hint pills → pre-fill textarea
-    list.querySelectorAll('.ai-empty-hint-pill').forEach(pill => {
-        pill.addEventListener('click', () => {
-            const ta = document.getElementById('aiTextarea');
-            if (!ta) return;
-            ta.value = pill.dataset.hint;
-            ta.focus();
-            ta.dispatchEvent(new Event('input'));
-        });
-    });
+    list.innerHTML = '';
 }
 
 // ── Send message to Anthropic API ────────────────────────────
@@ -247,19 +220,21 @@ async function sendAiMessage() {
     if (sendBtn) sendBtn.disabled = true;
 
     try {
-        const res = await fetch('https://api.anthropic.com/v1/messages', {
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'x-api-key': apiKey,
-                'anthropic-version': '2023-06-01',
-                'anthropic-dangerous-allow-browser': 'true',
+                'Authorization': `Bearer ${apiKey}`,
+                'HTTP-Referer': window.location.origin,
+                'X-Title': 'Leaf Notes',
             },
             body: JSON.stringify({
-                model: 'claude-sonnet-4-20250514',
+                model: 'nvidia/nemotron-3-super-120b-a12b:free',
                 max_tokens: 1500,
-                system,
-                messages: aiConversation,
+                messages: [
+                    { role: 'system', content: system },
+                    ...aiConversation,
+                ],
             }),
         });
 
@@ -269,7 +244,7 @@ async function sendAiMessage() {
         if (!res.ok) {
             const errBody = await res.json().catch(() => ({}));
             if (res.status === 401) {
-                localStorage.removeItem('leaf_ai_key');
+                localStorage.removeItem('leaf_openrouter_key');
                 showAiKeyBanner();
                 throw new Error('Invalid API key — please re-enter it above.');
             }
@@ -277,7 +252,7 @@ async function sendAiMessage() {
         }
 
         const data = await res.json();
-        const reply = data.content?.[0]?.text || '(empty response)';
+        const reply = data.choices?.[0]?.message?.content || '(empty response)';
         aiConversation.push({ role: 'assistant', content: reply });
         appendAiMessage('assistant', reply);
 
@@ -385,23 +360,28 @@ function triggerInlineChat() {
         const context     = selectedText || lineContent;
 
         try {
-            const res = await fetch('https://api.anthropic.com/v1/messages', {
+            const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'x-api-key': apiKey,
-                    'anthropic-version': '2023-06-01',
-                    'anthropic-dangerous-allow-browser': 'true',
+                    'Authorization': `Bearer ${apiKey}`,
+                    'HTTP-Referer': window.location.origin,
+                    'X-Title': 'Leaf Notes',
                 },
                 body: JSON.stringify({
-                    model: 'claude-sonnet-4-20250514',
+                    model: 'meta-llama/llama-3.1-8b-instruct:free',
                     max_tokens: 800,
-                    system:
-                        'You are an AI writing assistant in a Markdown editor. ' +
-                        'The user will give you a piece of text and an instruction. ' +
-                        'Reply ONLY with the edited/replacement text — no explanations, ' +
-                        'no preamble, no outer code fence. Return the text directly.',
-                    messages: [{ role: 'user', content: `Text:\n${context}\n\nInstruction: ${prompt}` }],
+                    messages: [
+                        {
+                            role: 'system',
+                            content:
+                                'You are an AI writing assistant in a Markdown editor. ' +
+                                'The user will give you a piece of text and an instruction. ' +
+                                'Reply ONLY with the edited/replacement text — no explanations, ' +
+                                'no preamble, no outer code fence. Return the text directly.',
+                        },
+                        { role: 'user', content: `Text:\n${context}\n\nInstruction: ${prompt}` },
+                    ],
                 }),
             });
 
@@ -419,7 +399,7 @@ function triggerInlineChat() {
             }
 
             const data   = await res.json();
-            const result = data.content?.[0]?.text || '';
+            const result = data.choices?.[0]?.message?.content || '';
 
             // Show result
             resultTx.textContent = result;
@@ -460,7 +440,6 @@ function triggerInlineChat() {
 function initAiChat() {
     // Buttons
     document.getElementById('aiPanelToggle').addEventListener('click', toggleAiPanel);
-    document.getElementById('aiCloseBtn').addEventListener('click', closeAiPanel);
     document.getElementById('aiClearBtn').addEventListener('click', clearAiConversation);
     document.getElementById('aiSendBtn').addEventListener('click', sendAiMessage);
 
