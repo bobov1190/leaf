@@ -114,22 +114,22 @@ function renderTabBar() {
     const list = document.getElementById('tabList');
     if (!list) return;
 
-    // Сохраняем кнопку + перед очисткой innerHTML
+    // Save the + button before clearing innerHTML
     const addBtn = document.getElementById('tabNewBtn');
 
     list.innerHTML = tabs.map(tab => {
         const name     = tab.path
             ? tab.path.split('/').pop().replace(/\.(md|markdown)$/i, '')
-            : 'Новая вкладка';
+            : 'New tab';
         const isActive = tab.id === activeTabId;
         return `
             <div class="tab-item ${isActive ? 'active' : ''}" data-tab="${tab.id}">
                 <span class="tab-title">${escapeHtml(name)}</span>
-                <button class="tab-close" data-tab="${tab.id}" title="Закрыть (Ctrl+W)">×</button>
+                <button class="tab-close" data-tab="${tab.id}" title="Close (Ctrl+W)">×</button>
             </div>`;
     }).join('');
 
-    // Возвращаем кнопку + в конец списка вкладок
+    // Restore the + button at the end of the tab list
     if (addBtn) list.appendChild(addBtn);
 
     // Click handlers
@@ -159,13 +159,13 @@ function showEmptyTab() {
     setEditButtons(false);
 
     const fp = document.getElementById('navFilepath');
-    if (fp) fp.innerHTML = `<span style="opacity:.5">Выберите файл</span>`;
+    if (fp) fp.innerHTML = `<span style="opacity:.5">Select a file</span>`;
 
     document.getElementById('contentArea').innerHTML = `
         <div class="welcome fade-in">
             <div class="welcome-icon">📝</div>
-            <h2>Новая вкладка</h2>
-            <p>Выберите файл из боковой панели или перейдите по вики-ссылке</p>
+            <h2>New tab</h2>
+            <p>Select a file из боковой панели или перейдите по вики-ссылке</p>
         </div>`;
 
     updateStatusBar();

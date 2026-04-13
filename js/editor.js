@@ -8,7 +8,7 @@
 function toggleEditMode() {
     if (!getTokenLocally()) {
         openTokenModal();
-        showToast('Сначала введите токен', 'error');
+        showToast('Please add a token first', 'error');
         return;
     }
 
@@ -19,7 +19,7 @@ function toggleEditMode() {
     document.getElementById('contentArea').innerHTML = `
         <div class="editor-wrap fade-in">
             <textarea id="mdEditor" spellcheck="false">${escapeHtml(content)}</textarea>
-            <div class="editor-hint">Ctrl+S · Esc отмена</div>
+            <div class="editor-hint">Ctrl+S · Esc to cancel</div>
         </div>`;
 
     document.getElementById('saveBtn').style.display   = 'flex';
@@ -108,10 +108,10 @@ async function saveFile() {
         // Clear autosave draft after a successful GitHub save
         if (typeof AS !== 'undefined') AS.clear(currentFile);
 
-        showToast('Сохранено ✓');
+        showToast('Saved ✓');
     } catch (err) {
         console.error(err);
-        showToast(`Ошибка: ${err.message}`, 'error');
+        showToast(`Error: ${err.message}`, 'error');
     } finally {
         saveBtn.classList.remove('loading');
     }
@@ -188,13 +188,13 @@ async function renameFile(oldPath, newFileName) {
         i.path.toLowerCase() === newPath.toLowerCase() && i.type === 'blob'
     );
     if (conflict) {
-        showToast(`Файл «${newFileName}» уже существует`, 'error');
+        showToast(`File "${newFileName}" already exists`, 'error');
         loadFile(oldPath, true);
         return;
     }
 
     const api = getGithubAPI();
-    showToast('Переименование...');
+    showToast('Renaming...');
 
     try {
         // 1. Read current content + SHA
@@ -274,10 +274,10 @@ async function renameFile(oldPath, newFileName) {
             if (ti) { ti.classList.add('active'); ti.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
         }, 50);
 
-        showToast(`Переименовано → ${newFileName} ✓`);
+        showToast(`Renamed → ${newFileName} ✓`);
     } catch (err) {
         console.error(err);
-        showToast(`Ошибка: ${err.message}`, 'error');
+        showToast(`Error: ${err.message}`, 'error');
         loadFile(oldPath);
     }
 }
@@ -296,7 +296,7 @@ function attachWikiLinkHandlers() {
         // Style links to non-existent notes (like Obsidian)
         if (!file) {
             link.classList.add('wiki-link-unresolved');
-            link.title = `Создать заметку: ${name}`;
+            link.title = `Create note: ${name}`;
         }
 
         link.addEventListener('click', async e => {
@@ -317,7 +317,7 @@ function attachWikiLinkHandlers() {
 async function createNoteFromWikiLink(noteName) {
     if (!getTokenLocally()) {
         openTokenModal();
-        showToast('Сначала введите токен для создания заметок', 'error');
+        showToast('Please add a token first to create notes', 'error');
         return;
     }
 
@@ -333,7 +333,7 @@ async function createNoteFromWikiLink(noteName) {
     );
     if (exists) { loadFile(exists.path); return; }
 
-    showToast(`Создаю заметку «${noteName}»...`);
+    showToast(`Creating note "${noteName}"...`);
 
     try {
         const initialContent = `# ${noteName}\n\n`;
@@ -370,7 +370,7 @@ async function createNoteFromWikiLink(noteName) {
 
         renderFileTree();
         loadFile(filePath);
-        showToast(`Заметка «${noteName}» создана ✓`);
+        showToast(`Note "${noteName}" created ✓`);
 
         setTimeout(() => {
             const ti = document.querySelector(`.tree-item[data-path="${filePath}"]`);
@@ -378,6 +378,6 @@ async function createNoteFromWikiLink(noteName) {
         }, 100);
     } catch (err) {
         console.error(err);
-        showToast(`Ошибка создания: ${err.message}`, 'error');
+        showToast(`Creation error: ${err.message}`, 'error');
     }
 }

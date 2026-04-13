@@ -56,10 +56,10 @@
 
     if (nextBtn) {
       if (step === TOTAL_STEPS - 1) {
-        nextBtn.textContent = 'Начать работу 🚀';
+        nextBtn.textContent = 'Get started 🚀';
         nextBtn.style.minWidth = '160px';
       } else {
-        nextBtn.textContent = 'Далее →';
+        nextBtn.textContent = 'Next →';
         nextBtn.style.minWidth = '';
       }
     }

@@ -216,7 +216,7 @@ function _leOnDirty() {
         dot = document.createElement('span');
         dot.id = 'leUnsavedDot';
         dot.className = 'le-unsaved-dot';
-        dot.title = 'Несохранённые изменения — Ctrl+S для сохранения';
+        dot.title = 'Unsaved changes — Ctrl+S to save';
         const fp = document.getElementById('navFilepath');
         if (fp) fp.insertAdjacentElement('beforebegin', dot);
     }

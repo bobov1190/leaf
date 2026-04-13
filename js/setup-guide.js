@@ -34,8 +34,8 @@
             <div class="sg-wrap fade-in">
                 <div class="sg-header">
                     <div class="sg-logo">${LEAF_SVG}</div>
-                    <h1 class="sg-title">Sandbox режим</h1>
-                    <p class="sg-subtitle">Создавайте заметки прямо сейчас — всё сохраняется локально в браузере</p>
+                    <h1 class="sg-title">Sandbox mode</h1>
+                    <p class="sg-subtitle">Create notes right now — everything is saved locally in the browser</p>
                 </div>
                 <div class="sg-steps">
                     <div class="sg-step sg-active">
@@ -44,11 +44,11 @@
                         </div>
                         <div class="sg-step-content">
                             <div class="sg-step-header">
-                                <span class="sg-step-name">Создайте первую заметку</span>
-                                <span class="sg-tag-active">Начните здесь</span>
+                                <span class="sg-step-name">Create your first note</span>
+                                <span class="sg-tag-active">Start here</span>
                             </div>
-                            <p class="sg-step-desc">Нажмите кнопку <strong>«Новый файл»</strong> на панели слева, или воспользуйтесь кнопкой ниже.</p>
-                            <button class="sg-btn" onclick="createSandboxFile('')">${FILE_ICON} Новый файл</button>
+                            <p class="sg-step-desc">Click the <strong>"New file"</strong> button in the left panel, or use the button below.</p>
+                            <button class="sg-btn" onclick="createSandboxFile('')">${FILE_ICON} New file</button>
                         </div>
                     </div>
                     <div class="sg-step sg-locked">
@@ -57,17 +57,17 @@
                         </div>
                         <div class="sg-step-content">
                             <div class="sg-step-header">
-                                <span class="sg-step-name">Синхронизация с GitHub</span>
-                                <span class="sg-tag-locked">Только для GitHub-аккаунтов</span>
+                                <span class="sg-step-name">GitHub sync</span>
+                                <span class="sg-tag-locked">GitHub accounts only</span>
                             </div>
-                            <p class="sg-step-desc">Войдите через GitHub, чтобы хранить заметки в репозитории и получить доступ к ним с любого устройства.</p>
+                            <p class="sg-step-desc">Sign in with GitHub to store your notes in a repository and access them from any device.</p>
                             <button class="sg-btn" onclick="const m=document.getElementById('authModal');m.classList.remove('hidden');m.style.display=''">
-                                Войти через GitHub →
+                                Sign in with GitHub →
                             </button>
                         </div>
                     </div>
                 </div>
-                <div class="sg-tip">💡 Sandbox-данные хранятся только в этом браузере. Для надёжного хранения войдите через GitHub.</div>
+                <div class="sg-tip">💡 Sandbox data is stored in this browser only. Sign in with GitHub for reliable storage.</div>
             </div>`;
             return;
         }
@@ -78,12 +78,12 @@
             <div class="sg-wrap fade-in">
                 <div class="sg-done-state">
                     <div class="sg-done-icon">${LEAF_SVG}</div>
-                    <div class="sg-done-title">Всё готово!</div>
-                    <div class="sg-done-sub">Выберите файл из панели слева чтобы начать</div>
+                    <div class="sg-done-title">All set!</div>
+                    <div class="sg-done-sub">Select a file from the left panel to get started</div>
                     <div class="sg-shortcuts-row">
-                        <kbd>Ctrl+K</kbd><span>Быстрый поиск</span>
-                        <kbd>Ctrl+T</kbd><span>Новая вкладка</span>
-                        <kbd>Ctrl+S</kbd><span>Сохранить</span>
+                        <kbd>Ctrl+K</kbd><span>Quick search</span>
+                        <kbd>Ctrl+T</kbd><span>New tab</span>
+                        <kbd>Ctrl+S</kbd><span>Save</span>
                     </div>
                 </div>
             </div>`;
@@ -95,8 +95,8 @@
         <div class="sg-wrap fade-in">
             <div class="sg-header">
                 <div class="sg-logo">${LEAF_SVG}</div>
-                <h1 class="sg-title">Почти готово!</h1>
-                <p class="sg-subtitle">GitHub подключён — осталось добавить репозиторий с заметками</p>
+                <h1 class="sg-title">Almost there!</h1>
+                <p class="sg-subtitle">GitHub connected — just add a notes repository to get started</p>
             </div>
             <div class="sg-steps">
                 <div class="sg-step sg-done">
@@ -106,10 +106,10 @@
                     </div>
                     <div class="sg-step-content">
                         <div class="sg-step-header">
-                            <span class="sg-step-name">GitHub подключён</span>
-                            <span class="sg-tag-done">Выполнено ✓</span>
+                            <span class="sg-step-name">GitHub connected</span>
+                            <span class="sg-tag-done">Done ✓</span>
                         </div>
-                        <div class="sg-confirmed">${CHECK} Токен получен автоматически через OAuth</div>
+                        <div class="sg-confirmed">${CHECK} Token obtained automatically via OAuth</div>
                     </div>
                 </div>
                 <div class="sg-step sg-active">
@@ -118,20 +118,20 @@
                     </div>
                     <div class="sg-step-content">
                         <div class="sg-step-header">
-                            <span class="sg-step-name">Добавьте репозиторий</span>
-                            <span class="sg-tag-active">Нужно сделать</span>
+                            <span class="sg-step-name">Add a repository</span>
+                            <span class="sg-tag-active">To do</span>
                         </div>
-                        <p class="sg-step-desc">Укажите GitHub репозиторий где будут храниться ваши <code>.md</code> заметки. Можно использовать любой существующий репозиторий.</p>
+                        <p class="sg-step-desc">Specify a GitHub repository where your <code>.md</code> notes will be stored. You can use any existing repository.</p>
                         <div class="sg-howto">
-                            <div class="sg-howto-row"><span class="sg-num">1</span><span>Нажмите кнопку 📁 <strong>«Репозитории»</strong> в левой панели (или кнопку ниже)</span></div>
-                            <div class="sg-howto-row"><span class="sg-num">2</span><span>Введите адрес репозитория: <code>username/repo-name</code></span></div>
-                            <div class="sg-howto-row"><span class="sg-num">3</span><span>Нажмите <strong>Добавить</strong>, затем <strong>Открыть</strong> — файлы загрузятся в панель слева</span></div>
+                            <div class="sg-howto-row"><span class="sg-num">1</span><span>Click the 📁 <strong>"Repositories"</strong> button in the left panel (or the button below)</span></div>
+                            <div class="sg-howto-row"><span class="sg-num">2</span><span>Enter the repository address: <code>username/repo-name</code></span></div>
+                            <div class="sg-howto-row"><span class="sg-num">3</span><span>Click <strong>Add</strong>, then <strong>Open</strong> — files will load in the left panel</span></div>
                         </div>
-                        <button class="sg-btn" onclick="openVaultModal()">${FOLDER_ICON} Добавить репозиторий</button>
+                        <button class="sg-btn" onclick="openVaultModal()">${FOLDER_ICON} Add repository</button>
                     </div>
                 </div>
             </div>
-            <div class="sg-tip">💡 Нет репозитория с заметками? <a href="https://github.com/new" target="_blank">Создайте новый</a> на GitHub, затем добавьте его сюда.</div>
+            <div class="sg-tip">💡 No notes repository? <a href="https://github.com/new" target="_blank">Create a new one</a> on GitHub, then add it here.</div>
         </div>`;
     }
 

@@ -1,4 +1,4 @@
-﻿// ═══════════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════════
 // UI.JS — Shared UI utilities: toast, dropdown, sidebar, vault/token modals,
 //          global keyboard shortcuts
 // Depends on: state.js, firestore.js, github.js, editor.js, tabs.js
@@ -40,7 +40,7 @@ function toggleSidebar() {
     document.getElementById('sidebar').classList.toggle('collapsed', !sidebarOpen);
     const toggle = document.getElementById('sidebarToggle');
     toggle.classList.toggle('sidebar-open', sidebarOpen);
-    toggle.title = sidebarOpen ? 'Скрыть панель' : 'Показать панель';
+    toggle.title = sidebarOpen ? 'Hide sidebar' : 'Show sidebar';
 }
 
 // ── Vault Manager Modal ───────────────────────────────────────────────────────
@@ -63,7 +63,7 @@ async function renderVaultList() {
     if (!vaults.length) {
         container.innerHTML = `
             <div style="padding:16px 0;color:var(--text-muted);font-size:12px;text-align:center;opacity:.7;">
-                Нет сохранённых репозиториев.<br>Добавьте первый ниже ↓
+                No saved repositories.<br>Add your first one below ↓
             </div>`;
         return;
     }
@@ -82,9 +82,9 @@ async function renderVaultList() {
             </div>
             <div class="vault-item-actions">
                 ${active && v.id === active.id
-                    ? `<span class="vault-active-badge">● Активен</span>`
-                    : `<button class="vault-switch-btn" onclick="switchVault('${v.id}')">Открыть</button>`}
-                <button class="vault-delete-btn" onclick="handleDeleteVault('${v.id}')" title="Удалить">
+                    ? `<span class="vault-active-badge">● Active</span>`
+                    : `<button class="vault-switch-btn" onclick="switchVault('${v.id}')">Open</button>`}
+                <button class="vault-delete-btn" onclick="handleDeleteVault('${v.id}')" title="Remove">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="12" height="12">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -101,14 +101,14 @@ async function handleAddVault() {
     if (!raw) return;
 
     const match = raw.match(/^([a-zA-Z0-9_.\-]+)\/([a-zA-Z0-9_.\-]+)$/);
-    if (!match) { showToast('Формат: owner/repo', 'error'); return; }
+    if (!match) { showToast('Format: owner/repo', 'error'); return; }
 
     const [, owner, repo] = match;
     const name = nameInput.value.trim() || `${owner}/${repo}`;
 
     const vaults = await getVaults();
     if (vaults.find(v => v.owner === owner && v.repo === repo)) {
-        showToast('Репозиторий уже добавлен', 'error');
+        showToast('Repository already added', 'error');
         return;
     }
 
@@ -143,12 +143,12 @@ async function switchVault(vaultId) {
             document.getElementById('contentArea').innerHTML = `
                 <div class="welcome fade-in">
                     <div class="welcome-icon">📂</div>
-                    <h2>Репозиторий переключён</h2>
-                    <p>Выберите файл из боковой панели</p>
+                    <h2>Repository switched</h2>
+                    <p>Select a file from the sidebar</p>
                 </div>`;
 
             const fp = document.getElementById('navFilepath');
-            if (fp) fp.innerHTML = `<span style="opacity:.5">Выберите файл</span>`;
+            if (fp) fp.innerHTML = `<span style="opacity:.5">Select a file</span>`;
 
             if (!getTokenLocally()) showNoTokenBanner();
             else loadRepository();
@@ -156,12 +156,12 @@ async function switchVault(vaultId) {
         }
     } catch (error) {
         console.error('Error switching vault:', error);
-        showToast('Ошибка переключения: ' + error.message, 'error');
+        showToast('Switch error: ' + error.message, 'error');
     }
 }
 
 async function handleDeleteVault(vaultId) {
-    if (!confirm('Удалить этот репозиторий из списка?')) return;
+    if (!confirm('Remove this repository from the list?')) return;
     await deleteVault(vaultId);
     await renderVaultList();
 
@@ -179,7 +179,7 @@ async function handleDeleteVault(vaultId) {
 
 function updateVaultDisplay(vault) {
     const el = document.getElementById('vaultSubtitle');
-    if (el) el.textContent = vault ? `${vault.owner}/${vault.repo}` : 'Нет репозитория';
+    if (el) el.textContent = vault ? `${vault.owner}/${vault.repo}` : 'No repository';
     window.currentActiveVault = vault;
 }
 
@@ -187,8 +187,8 @@ function showNoVaultsMessage() {
     document.getElementById('fileTree').innerHTML = `
         <div style="padding:16px;font-size:12px;color:#9a9b9e;line-height:1.7;text-align:center;">
             <div style="font-size:32px;margin-bottom:8px;">📂</div>
-            <div style="margin-bottom:8px;color:var(--text);">Нет репозиториев</div>
-            Добавьте GitHub репозиторий через кнопку 📂 вверху
+            <div style="margin-bottom:8px;color:var(--text);">No repositories</div>
+            Add a GitHub repository using the 📂 button above
         </div>`;
 }
 
@@ -200,21 +200,21 @@ async function onTokenSave() {
     try {
         await saveGithubToken(val);
         closeTokenModal();
-        showToast('Токен сохранён ✓');
+        showToast('Token saved ✓');
         if (window.refreshSetupGuide) refreshSetupGuide();
         fileCache.clear();
         linkCache.clear();
         loadRepository();
     } catch (error) {
-        showToast('Ошибка сохранения: ' + error.message, 'error');
+        showToast('Save error: ' + error.message, 'error');
     }
 }
 
 function showNoTokenBanner() {
     document.getElementById('fileTree').innerHTML = `
         <div style="padding:16px;font-size:12px;color:#9a9b9e;line-height:1.7;">
-            <div style="margin-bottom:8px;color:#e06c75;font-weight:600;">⚠ Нужен GitHub токен</div>
-            Нажмите 🔑 вверху чтобы добавить токен и загрузить репозиторий.
+            <div style="margin-bottom:8px;color:#e06c75;font-weight:600;">⚠ GitHub token required</div>
+            Click 🔑 above to add a token and load the repository.
         </div>`;
 }
 

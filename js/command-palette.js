@@ -12,37 +12,37 @@
   const COMMANDS = [
     {
       type: 'action', id: 'new-tab',
-      label: 'Новая вкладка', hint: 'Ctrl+T',
+      label: 'New tab', hint: 'Ctrl+T',
       icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>`,
       run: () => { if (window.createNewTab) createNewTab(); }
     },
     {
       type: 'action', id: 'open-vault',
-      label: 'Управление репозиториями', hint: '',
+      label: 'Manage repositories', hint: '',
       icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>`,
       run: () => { if (window.openVaultModal) openVaultModal(); }
     },
     {
       type: 'action', id: 'add-token',
-      label: 'GitHub токен', hint: '',
+      label: 'GitHub token', hint: '',
       icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>`,
       run: () => { if (window.openTokenModal) openTokenModal(); }
     },
     {
       type: 'action', id: 'graph',
-      label: 'Открыть граф связей', hint: '',
+      label: 'Open link graph', hint: '',
       icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2" stroke-width="1.8"/><circle cx="19" cy="5" r="2" stroke-width="1.8"/><circle cx="19" cy="19" r="2" stroke-width="1.8"/><line x1="7" y1="11" x2="17" y2="6" stroke-width="1.5"/><line x1="7" y1="13" x2="17" y2="18" stroke-width="1.5"/></svg>`,
       run: () => { if (window.openGraph) openGraph(); }
     },
     {
       type: 'action', id: 'refresh',
-      label: 'Обновить репозиторий', hint: 'Ctrl+R',
+      label: 'Refresh repository', hint: 'Ctrl+R',
       icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>`,
       run: () => { if (window.refreshRepository) refreshRepository(); }
     },
     {
       type: 'action', id: 'signout',
-      label: 'Выйти из аккаунта', hint: '',
+      label: 'Sign out', hint: '',
       icon: `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>`,
       run: () => { if (window.signOut) signOut(); }
     },
@@ -105,7 +105,7 @@
       .filter(c => c.match);
 
     if (!fileMatches.length && !cmdMatches.length) {
-      container.innerHTML = `<div class="cmd-empty">Ничего не найдено по запросу «${escHtml(query)}»</div>`;
+      container.innerHTML = `<div class="cmd-empty">No results for "${escHtml(query)}"</div>`;
       filteredItems = [];
       activeIdx = -1;
       return;
@@ -114,7 +114,7 @@
     let html = '';
 
     if (fileMatches.length) {
-      html += `<div class="cmd-section-label">Файлы</div>`;
+      html += `<div class="cmd-section-label">Files</div>`;
       fileMatches.forEach((f, i) => {
         filteredItems.push({ type: 'file', data: f });
         const dir = f.path.includes('/') ? f.path.substring(0, f.path.lastIndexOf('/')) : '';
@@ -129,7 +129,7 @@
     }
 
     if (cmdMatches.length) {
-      html += `<div class="cmd-section-label">Команды</div>`;
+      html += `<div class="cmd-section-label">Commands</div>`;
       cmdMatches.forEach((c) => {
         filteredItems.push({ type: 'action', data: c });
         html += `<div class="cmd-item" data-idx="${filteredItems.length - 1}">

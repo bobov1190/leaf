@@ -87,7 +87,7 @@ async function saveFile() {
             isEditMode = false; _editorDirty = false;
             if (typeof leMarkClean === 'function') leMarkClean();
             if (typeof renderTabBar === 'function') renderTabBar();
-            showToast('Сохранено (Sandbox) ✓', 'success');
+            showToast('Saved (Sandbox) ✓', 'success');
         }
         return;
     }
@@ -154,7 +154,7 @@ async function saveFile() {
         // Update tab bar (remove unsaved indicator)
         if (typeof renderTabBar === 'function') renderTabBar();
 
-        showToast('Сохранено ✓', 'success');
+        showToast('Saved ✓', 'success');
         if (typeof AS !== 'undefined') AS.clear(currentFile);
         updateStatusBar();
 

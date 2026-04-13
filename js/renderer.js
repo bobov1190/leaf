@@ -40,9 +40,9 @@ function displayContent(fileName, folderPath, html) {
                     ${folderPath.replace(/ \/ /g, ' <span class="nav-sep">/</span> ')}
                 </span>
                 <span class="nav-sep"> / </span>
-                <span class="nav-fname" title="Нажмите чтобы переименовать">${fileName}</span>`;
+                <span class="nav-fname" title="Click to rename">${fileName}</span>`;
         } else {
-            fp.innerHTML = `<span class="nav-fname" title="Нажмите чтобы переименовать">${fileName}</span>`;
+            fp.innerHTML = `<span class="nav-fname" title="Click to rename">${fileName}</span>`;
         }
         const fnameEl = fp.querySelector('.nav-fname');
         if (fnameEl && isMarkdown(currentFile)) {

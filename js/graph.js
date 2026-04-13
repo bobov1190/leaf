@@ -17,7 +17,7 @@ async function openGraph() {
     const panel = document.getElementById('graphPanel');
     panel.classList.add('open');
     document.getElementById('graphLoading').style.display = 'flex';
-    document.getElementById('graphSubtitle').textContent  = 'Загрузка заметок...';
+    document.getElementById('graphSubtitle').textContent  = 'Loading notes...';
 
     const api     = getGithubAPI();
     const mdFiles = fileStructure.filter(i => i.type === 'blob' && isMarkdown(i.path));
@@ -57,7 +57,7 @@ async function openGraph() {
             } catch (_) { /* skip unreadable files silently */ }
         }
         loaded++;
-        document.getElementById('graphSubtitle').textContent = `Загрузка... ${loaded}/${total}`;
+        document.getElementById('graphSubtitle').textContent = `Loading... ${loaded}/${total}`;
     }
 
     document.getElementById('graphLoading').style.display = 'none';
@@ -178,5 +178,5 @@ function renderGraph(mdFiles) {
 
     graphSimulation = sim;
     document.getElementById('graphSubtitle').textContent =
-        `${nodes.length} заметок · ${links.length} связей`;
+        `${nodes.length} notes · ${links.length} connections`;
 }

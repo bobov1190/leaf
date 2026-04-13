@@ -61,7 +61,7 @@ async function loadRepository() {
 
     isLoading = true;
     document.getElementById('fileTree').innerHTML =
-        `<div class="loading"><div class="spinner"></div><div>Загрузка...</div></div>`;
+        `<div class="loading"><div class="spinner"></div><div>Loading...</div></div>`;
 
     try {
         const res = await fetch(
@@ -69,9 +69,9 @@ async function loadRepository() {
             { headers: authHeaders() }
         );
 
-        if (res.status === 401) throw new Error('Токен недействителен (401).');
-        if (res.status === 403) throw new Error('Доступ запрещён (403). Добавьте токен.');
-        if (res.status === 404) throw new Error('Репозиторий не найден (404).');
+        if (res.status === 401) throw new Error('Token is invalid (401).');
+        if (res.status === 403) throw new Error('Access denied (403). Please add a token.');
+        if (res.status === 404) throw new Error('Repository not found (404).');
         if (!res.ok)            throw new Error(`GitHub API error: ${res.status}`);
 
         const data = await res.json();
@@ -96,7 +96,7 @@ async function loadRepository() {
         document.getElementById('fileTree').innerHTML = `
             <div class="error">${err.message}<br><br>
             <small style="cursor:pointer;text-decoration:underline"
-                   onclick="openTokenModal()">Настроить токен →</small></div>`;
+                   onclick="openTokenModal()">Configure token →</small></div>`;
     } finally {
         isLoading = false;
     }
@@ -148,7 +148,7 @@ async function loadFile(path, forceReload = false) {
 
     // ── Fetch from GitHub ──────────────────────────────────────────────────────
     document.getElementById('contentArea').innerHTML =
-        `<div class="loading fade-in"><div class="spinner"></div><div>Загрузка...</div></div>`;
+        `<div class="loading fade-in"><div class="spinner"></div><div>Loading...</div></div>`;
 
     try {
         const api = getGithubAPI();
@@ -186,7 +186,7 @@ async function loadFile(path, forceReload = false) {
     } catch (err) {
         console.error(err);
         document.getElementById('contentArea').innerHTML =
-            `<div class="error fade-in"><strong>Ошибка загрузки файла</strong><br>${err.message}</div>`;
+            `<div class="error fade-in"><strong>Error loading file</strong><br>${err.message}</div>`;
     }
 }
 
@@ -204,11 +204,11 @@ async function moveFileGitHub(srcPath, destPath) {
         i.path.toLowerCase() === destPath.toLowerCase() && i.type === 'blob'
     );
     if (conflict) {
-        showToast(`Файл уже существует: ${destPath.split('/').pop()}`, 'error');
+        showToast(`File already exists: ${destPath.split('/').pop()}`, 'error');
         return;
     }
 
-    showToast('Перемещение...');
+    showToast('Moving...');
 
     try {
         // 1. Read current content + SHA
@@ -283,10 +283,10 @@ async function moveFileGitHub(srcPath, destPath) {
         renderFileTree();
         if (typeof renderTabBar === 'function') renderTabBar();
 
-        showToast(`Перемещено → ${destPath.split('/').pop()} ✓`);
+        showToast(`Moved → ${destPath.split('/').pop()} ✓`);
     } catch (err) {
         console.error(err);
-        showToast(`Ошибка перемещения: ${err.message}`, 'error');
+        showToast(`Move error: ${err.message}`, 'error');
     }
 }
 
@@ -294,7 +294,7 @@ async function moveFileGitHub(srcPath, destPath) {
 
 async function createGitHubFile(path, content = '') {
     const api = getGithubAPI();
-    if (!api) { showToast('Нет активного репозитория', 'error'); return; }
+    if (!api) { showToast('No active repository', 'error'); return; }
     try {
         const res = await fetch(`${api}/contents/${path}`, {
             method: 'PUT',
@@ -308,12 +308,12 @@ async function createGitHubFile(path, content = '') {
             const e = await res.json();
             throw new Error(e.message || `HTTP ${res.status}`);
         }
-        showToast(`Файл «${path.split('/').pop()}» создан ✓`, 'success');
+        showToast(`File "${path.split('/').pop()}" created ✓`, 'success');
         await loadRepository();
         setTimeout(() => openFileInTab(path), 400);
     } catch (err) {
         console.error(err);
-        showToast('Ошибка создания файла: ' + err.message, 'error');
+        showToast('Error creating file: ' + err.message, 'error');
     }
 }
 

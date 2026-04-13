@@ -37,7 +37,7 @@
 
         // Show sandbox label in footer
         const footer = document.getElementById('vaultSubtitle');
-        if (footer) footer.textContent = 'Sandbox (локально)';
+        if (footer) footer.textContent = 'Sandbox (local)';
 
         renderFileTree();
     };
@@ -45,14 +45,14 @@
     // ── Create file ───────────────────────────────────────────────────────────
 
     window.createSandboxFile = function (parentPath) {
-        const name = window.prompt('Имя файла (например note.md):', 'note.md');
+        const name = window.prompt('File name (e.g. note.md):', 'note.md');
         if (!name || !name.trim()) return;
         const clean = name.trim();
         const path  = parentPath ? `${parentPath}/${clean}` : clean;
 
         const files = sbGetFiles();
         if (files.find(f => f.path === path)) {
-            showToast('Файл уже существует', 'error');
+            showToast('File already exists', 'error');
             return;
         }
 
@@ -74,14 +74,14 @@
     // ── Create folder ─────────────────────────────────────────────────────────
 
     window.createSandboxFolder = function (parentPath) {
-        const name = window.prompt('Имя папки:', 'folder');
+        const name = window.prompt('Folder name:', 'folder');
         if (!name || !name.trim()) return;
         const clean = name.trim();
         const path  = parentPath ? `${parentPath}/${clean}` : clean;
 
         const files = sbGetFiles();
         if (files.find(f => f.path === path)) {
-            showToast('Папка уже существует', 'error');
+            showToast('Folder already exists', 'error');
             return;
         }
 
@@ -90,7 +90,7 @@
 
         fileStructure = files; // FIX: update the actual let variable
         renderFileTree();
-        showToast(`Папка «${clean}» создана`);
+        showToast(`Folder "${clean}" created`);
     };
 
     // ── Move file (drag & drop support) ──────────────────────────────────────
@@ -101,7 +101,7 @@
         if (idx === -1) return;
 
         if (files.find(f => f.path === newPath)) {
-            showToast('Файл с таким именем уже существует в этой папке', 'error');
+            showToast('A file with that name already exists in this folder', 'error');
             return;
         }
 
@@ -121,7 +121,7 @@
         }
 
         renderFileTree();
-        showToast('Файл перемещён');
+        showToast('File moved');
     };
 
     // ── Render a sandbox file in the editor ───────────────────────────────────

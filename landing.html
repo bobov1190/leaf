@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Leaf — Ваш второй мозг на GitHub</title>
-  <meta name="description" content="Leaf — Markdown редактор заметок для разработчиков. Ваши данные хранятся прямо в GitHub.">
+  <title>Leaf — Markdown notes on GitHub</title>
+  <meta name="description" content="Leaf is a browser-based Markdown editor. Sign in with GitHub — your notes live in your own repo.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -25,6 +25,7 @@
   --accent2:   #a592ff;
   --accent-dim:rgba(124,106,247,.14);
   --green:     #3ec88c;
+  --green-dim: rgba(62,200,140,.12);
   --r:5px; --r-lg:12px; --r-xl:18px;
 }
 body {
@@ -48,9 +49,6 @@ nav {
 .nav-logo svg { width: 28px; height: 28px; }
 .nav-links { display: flex; align-items: center; gap: 26px; font-size: 13.5px; color: var(--text-dim); }
 .nav-links a:hover { color: var(--text); }
-.nav-cta {
-  display: flex; align-items: center; gap: 8px;
-}
 .btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: var(--r); font-size: 13.5px; font-weight: 500; font-family: inherit; cursor: pointer; border: 1px solid transparent; transition: all .15s ease; }
 .btn-ghost { background: transparent; border-color: var(--border-md); color: var(--text-dim); }
 .btn-ghost:hover { background: rgba(255,255,255,.06); color: var(--text); }
@@ -67,20 +65,22 @@ section { padding: clamp(64px,10vw,120px) clamp(16px,4vw,56px); }
 .hero { padding-top: calc(58px + clamp(64px,10vw,100px)); text-align: center; }
 .hero-badge {
   display: inline-flex; align-items: center; gap: 7px;
-  background: var(--accent-dim); border: 1px solid rgba(124,106,247,.25);
-  color: var(--accent2); font-size: 12px; font-weight: 500;
+  background: var(--green-dim); border: 1px solid rgba(62,200,140,.2);
+  color: var(--green); font-size: 12px; font-weight: 500;
   padding: 5px 13px; border-radius: 20px; margin-bottom: 28px;
 }
-.hero-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+.hero-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
 @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.8)} }
 h1.hero-title {
   font-size: clamp(38px, 6vw, 68px); font-weight: 700; line-height: 1.1;
   letter-spacing: -.03em; color: var(--text); margin-bottom: 20px;
 }
 h1.hero-title .accent { color: var(--accent2); }
-.hero-sub { font-size: clamp(15px, 2vw, 18px); color: var(--text-dim); max-width: 560px; margin: 0 auto 36px; line-height: 1.7; }
-.hero-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 56px; }
+.hero-sub { font-size: clamp(15px, 2vw, 18px); color: var(--text-dim); max-width: 500px; margin: 0 auto 36px; line-height: 1.7; }
+.hero-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 16px; }
 .hero-btns .btn { font-size: 14.5px; padding: 11px 26px; }
+.hero-note { font-size: 12px; color: var(--text-muted); margin-bottom: 48px; }
+.hero-note span { color: var(--green); }
 
 /* App mockup */
 .mockup-wrap { position: relative; max-width: 860px; margin: 0 auto; }
@@ -118,45 +118,45 @@ h1.hero-title .accent { color: var(--accent2); }
 .mockup-code-line.c2 { background: rgba(62,200,140,.2); width: 55%; }
 .mockup-code-line.c3 { background: rgba(232,198,109,.15); width: 65%; }
 
+/* ── TWO STEPS ── */
+.two-steps { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-top: 48px; }
+.step-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-lg); padding: 28px 32px; flex: 1; min-width: 240px; max-width: 340px;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
+}
+.step-card.green { border-color: rgba(62,200,140,.2); }
+.step-num {
+  width: 48px; height: 48px; border-radius: 50%; font-size: 22px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent-dim); border: 1px solid rgba(124,106,247,.3);
+}
+.step-card.green .step-num { background: var(--green-dim); border-color: rgba(62,200,140,.3); }
+.step-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.step-desc { font-size: 13px; color: var(--text-dim); line-height: 1.7; }
+
 /* ── FEATURES ── */
 .features-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px; margin-top: 48px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px; margin-top: 48px;
 }
 .feature-card {
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--r-lg); padding: 24px;
+  border-radius: var(--r-lg); padding: 22px;
   transition: border-color .15s, transform .15s, box-shadow .15s;
 }
 .feature-card:hover { border-color: rgba(124,106,247,.35); transform: translateY(-3px); box-shadow: 0 12px 40px rgba(0,0,0,.4); }
 .feature-icon {
-  width: 40px; height: 40px; border-radius: var(--r);
+  width: 38px; height: 38px; border-radius: var(--r);
   background: var(--accent-dim); border: 1px solid rgba(124,106,247,.2);
   display: flex; align-items: center; justify-content: center;
-  margin-bottom: 14px; font-size: 20px;
+  margin-bottom: 12px; font-size: 18px;
 }
-.feature-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 7px; }
+.feature-title { font-size: 14.5px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
 .feature-desc { font-size: 13px; color: var(--text-dim); line-height: 1.7; }
 
-/* ── HOW IT WORKS ── */
-.how-steps { display: flex; gap: 0; position: relative; margin-top: 48px; }
-.how-steps::before {
-  content:''; position: absolute; top: 26px; left: 26px; right: 26px; height: 1px;
-  background: linear-gradient(90deg, transparent, var(--border-md) 20%, var(--border-md) 80%, transparent);
-}
-.how-step { flex: 1; text-align: center; padding: 0 16px; position: relative; }
-.how-num {
-  width: 52px; height: 52px; border-radius: 50%; margin: 0 auto 18px;
-  background: var(--surface); border: 1px solid var(--border-md);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 20px; position: relative; z-index: 1;
-}
-.how-step.highlight .how-num { background: var(--accent-dim); border-color: rgba(124,106,247,.4); }
-.how-step-title { font-size: 14.5px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
-.how-step-desc { font-size: 12.5px; color: var(--text-dim); line-height: 1.7; }
-
 /* ── SHORTCUTS ── */
-.shortcuts-table { margin-top: 36px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 600px; margin-inline: auto; }
+.shortcuts-table { margin-top: 36px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 560px; margin-inline: auto; }
 .shortcut-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); }
 .shortcut-row kbd { background: rgba(255,255,255,.08); border: 1px solid var(--border-md); border-radius: 4px; padding: 2px 8px; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--text); white-space: nowrap; flex-shrink: 0; }
 .shortcut-row span { font-size: 12.5px; color: var(--text-dim); }
@@ -183,10 +183,8 @@ footer p { font-size: 12px; color: var(--text-muted); }
 h2.section-title { font-size: clamp(24px,4vw,34px); font-weight: 700; color: var(--text); text-align: center; letter-spacing: -.4px; }
 .section-sub { text-align: center; font-size: 14px; color: var(--text-dim); margin-top: 10px; }
 
-/* Responsive */
 @media(max-width:640px){
   .nav-links{display:none}
-  .how-steps{flex-direction:column;gap:24px}.how-steps::before{display:none}
   .shortcuts-table{grid-template-columns:1fr}
   footer{flex-direction:column;text-align:center}
 }
@@ -206,27 +204,26 @@ h2.section-title { font-size: clamp(24px,4vw,34px); font-weight: 700; color: var
     Leaf
   </div>
   <div class="nav-links">
-    <a href="#features">Возможности</a>
-    <a href="#how">Как это работает</a>
-    <a href="#shortcuts">Шорткаты</a>
+    <a href="#features">Features</a>
+    <a href="#shortcuts">Shortcuts</a>
   </div>
-  <div class="nav-cta">
-    <a class="btn btn-primary" href="index.html">Открыть приложение →</a>
+  <div style="display:flex;gap:8px;align-items:center">
+    <a class="btn btn-ghost" href="index.html">🧪 Sandbox</a>
+    <a class="btn btn-primary" href="index.html">Open app →</a>
   </div>
 </nav>
 
+<!-- ── HERO ── -->
 <section class="hero">
   <div class="container">
-    <div class="hero-badge"><span class="hero-badge-dot"></span> Бесплатно и open-source</div>
-    <h1 class="hero-title">Ваш второй мозг<br><span class="accent">хранится у вас</span></h1>
-    <p class="hero-sub">Markdown-редактор заметок для разработчиков. Пишите в браузере — всё автоматически сохраняется прямо в вашем GitHub репозитории.</p>
+    <div class="hero-badge"><span class="hero-badge-dot"></span> Free &amp; open-source</div>
+    <h1 class="hero-title">Markdown notes.<br><span class="accent">In your browser.</span></h1>
+    <p class="hero-sub">Open Leaf, sign in with GitHub — your notes appear instantly. No installs, no settings, no tokens to manage.</p>
     <div class="hero-btns">
-      <a class="btn btn-primary" href="index.html">Начать работу →</a>
-      <a class="btn btn-ghost" href="https://github.com" target="_blank">
-        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-        GitHub
-      </a>
+      <a class="btn btn-primary" href="index.html">Get started →</a>
+      <a class="btn btn-ghost" href="index.html">🧪 Try without an account</a>
     </div>
+    <p class="hero-note"><span>✓</span> Works on any device &nbsp;&nbsp;<span>✓</span> Your data stays on GitHub</p>
 
     <div class="mockup-wrap">
       <div class="mockup-glow"></div>
@@ -246,7 +243,6 @@ h2.section-title { font-size: clamp(24px,4vw,34px); font-weight: 700; color: var
             <div class="mockup-file"><span class="mockup-file-dot"></span>journal.md</div>
             <div class="mockup-file" style="margin-top:8px;color:var(--text-muted);font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.7px">📁 archive</div>
             <div class="mockup-file"><span class="mockup-file-dot"></span>2024.md</div>
-            <div class="mockup-file"><span class="mockup-file-dot"></span>2023.md</div>
           </div>
           <div class="mockup-main">
             <div class="mockup-h1"></div>
@@ -268,92 +264,92 @@ h2.section-title { font-size: clamp(24px,4vw,34px); font-weight: 700; color: var
   </div>
 </section>
 
+<!-- ── HOW IT WORKS ── -->
+<section style="background:var(--bg2)">
+  <div class="container">
+    <div class="section-label">How it works</div>
+    <h2 class="section-title">Two steps, that's it</h2>
+    <div class="two-steps">
+      <div class="step-card green">
+        <div class="step-num">🐙</div>
+        <div class="step-title">Sign in with GitHub</div>
+        <div class="step-desc">One click. Leaf connects to GitHub automatically — nothing to configure.</div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">✍️</div>
+        <div class="step-title">Start writing</div>
+        <div class="step-desc">Pick a repo, open a file. <kbd style="font-family:'JetBrains Mono',monospace;font-size:11px;background:rgba(255,255,255,.08);border:1px solid var(--border-md);border-radius:3px;padding:1px 5px">Ctrl+S</kbd> saves directly to GitHub.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FEATURES ── -->
 <section id="features">
   <div class="container">
-    <div class="section-label">Возможности</div>
-    <h2 class="section-title">Всё что нужно разработчику</h2>
-    <p class="section-sub">Никаких платных подписок. Никаких проприетарных форматов. Только ваш Markdown на вашем GitHub.</p>
+    <div class="section-label">Features</div>
+    <h2 class="section-title">Everything you need, nothing you don't</h2>
     <div class="features-grid">
       <div class="feature-card">
         <div class="feature-icon">📁</div>
-        <div class="feature-title">GitHub-хранилище</div>
-        <div class="feature-desc">Ваши заметки — это обычные <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea;background:rgba(255,255,255,.07);padding:1px 4px;border-radius:3px">.md</code> файлы в вашем репозитории. Полный контроль, версионирование через git, нет vendor lock-in.</div>
+        <div class="feature-title">Your repo, your data</div>
+        <div class="feature-desc">Notes are plain <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea;background:rgba(255,255,255,.07);padding:1px 4px;border-radius:3px">.md</code> files in your own GitHub repository. Full git history, no vendor lock-in.</div>
       </div>
       <div class="feature-card">
         <div class="feature-icon">✍️</div>
-        <div class="feature-title">Live Markdown редактор</div>
-        <div class="feature-desc">Редактор на базе CodeMirror 5 с разделённым превью. Видите результат в реальном времени — прямо как в Obsidian, но в браузере.</div>
+        <div class="feature-title">Live Markdown preview</div>
+        <div class="feature-desc">Split-pane editor — write on the left, see the result on the right. Instant rendering as you type.</div>
       </div>
       <div class="feature-card">
         <div class="feature-icon">🔗</div>
-        <div class="feature-title">Wiki-ссылки [[...]]</div>
-        <div class="feature-desc">Связывайте заметки через <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea;background:rgba(255,255,255,.07);padding:1px 4px;border-radius:3px">[[Название заметки]]</code>. Leaf автоматически превращает их в кликабельные ссылки и строит граф связей.</div>
+        <div class="feature-title">Wiki links</div>
+        <div class="feature-desc">Type <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea;background:rgba(255,255,255,.07);padding:1px 4px;border-radius:3px">[[Note]]</code> to link notes together. Leaf turns them into clickable links automatically.</div>
       </div>
       <div class="feature-card">
         <div class="feature-icon">🕸️</div>
-        <div class="feature-title">Граф связей</div>
-        <div class="feature-desc">Интерактивная D3-визуализация всех ваших заметок и связей между ними. Нажмите на узел — откроется файл.</div>
+        <div class="feature-title">Connection graph</div>
+        <div class="feature-desc">Visual map of all your notes and the links between them. Click any node to open the file.</div>
       </div>
       <div class="feature-card">
-        <div class="feature-icon">⚡</div>
-        <div class="feature-title">Командная палитра</div>
-        <div class="feature-desc">Нажмите <kbd style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:3px;padding:1px 6px;font-size:11px">Ctrl+K</kbd> — мгновенный поиск по всем файлам и командам. Не нужно тыкать мышкой.</div>
+        <div class="feature-icon">⌨️</div>
+        <div class="feature-title">Command palette</div>
+        <div class="feature-desc">Press <kbd style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:3px;padding:1px 6px;font-size:11px">Ctrl+K</kbd> — fuzzy search across all your files and commands.</div>
       </div>
       <div class="feature-card">
         <div class="feature-icon">💾</div>
-        <div class="feature-title">Автосохранение черновиков</div>
-        <div class="feature-desc">Черновики сохраняются в localStorage браузера — ничего не потеряется если вы закрыли вкладку. Коммит в GitHub — осознанное действие.</div>
+        <div class="feature-title">Autosave drafts</div>
+        <div class="feature-desc">Unsaved changes are kept in the browser. Close the tab — nothing is lost. Push to GitHub when you're ready.</div>
       </div>
     </div>
   </div>
 </section>
 
-<section id="how" style="background:var(--bg2)">
+<!-- ── SHORTCUTS ── -->
+<section id="shortcuts" style="background:var(--bg2)">
   <div class="container">
-    <div class="section-label">Как это работает</div>
-    <h2 class="section-title">Начните за 3 минуты</h2>
-    <p class="section-sub">Никакой установки. Открыли браузер — уже работаете.</p>
-    <div class="how-steps">
-      <div class="how-step highlight">
-        <div class="how-num">🔑</div>
-        <div class="how-step-title">Войдите и добавьте токен</div>
-        <div class="how-step-desc">Войдите через Google или GitHub. Создайте GitHub Personal Access Token с правом <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea">repo</code> и добавьте его в Leaf.</div>
-      </div>
-      <div class="how-step highlight">
-        <div class="how-num">📁</div>
-        <div class="how-step-title">Подключите репозиторий</div>
-        <div class="how-step-desc">Введите адрес вашего GitHub репозитория в формате <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea">username/repo</code>. Leaf загрузит все ваши файлы.</div>
-      </div>
-      <div class="how-step highlight">
-        <div class="how-num">✍️</div>
-        <div class="how-step-title">Пишите заметки</div>
-        <div class="how-step-desc">Открывайте, редактируйте и создавайте <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c792ea">.md</code> файлы. Ctrl+S — коммит прямо в GitHub.</div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="shortcuts">
-  <div class="container">
-    <div class="section-label">Шорткаты</div>
-    <h2 class="section-title">Быстрее без мыши</h2>
+    <div class="section-label">Shortcuts</div>
+    <h2 class="section-title">Built for keyboard users</h2>
     <div class="shortcuts-table">
-      <div class="shortcut-row"><kbd>Ctrl+K</kbd><span>Командная палитра</span></div>
-      <div class="shortcut-row"><kbd>Ctrl+S</kbd><span>Сохранить в GitHub</span></div>
-      <div class="shortcut-row"><kbd>Ctrl+T</kbd><span>Новая вкладка</span></div>
-      <div class="shortcut-row"><kbd>Ctrl+W</kbd><span>Закрыть вкладку</span></div>
-      <div class="shortcut-row"><kbd>Ctrl+R</kbd><span>Обновить репозиторий</span></div>
-      <div class="shortcut-row"><kbd>[[</kbd><span>Вставить ссылку на заметку</span></div>
+      <div class="shortcut-row"><kbd>Ctrl+K</kbd><span>Command palette</span></div>
+      <div class="shortcut-row"><kbd>Ctrl+S</kbd><span>Save to GitHub</span></div>
+      <div class="shortcut-row"><kbd>Ctrl+T</kbd><span>New tab</span></div>
+      <div class="shortcut-row"><kbd>Ctrl+W</kbd><span>Close tab</span></div>
+      <div class="shortcut-row"><kbd>Ctrl+R</kbd><span>Refresh files</span></div>
+      <div class="shortcut-row"><kbd>[[</kbd><span>Link to a note</span></div>
     </div>
   </div>
 </section>
 
+<!-- ── CTA ── -->
 <section>
   <div class="container">
     <div class="cta-banner">
-      <h2>Готовы начать?</h2>
-      <p>Бесплатно. Без регистрации кредитки. Ваши данные — только у вас.</p>
-      <a class="btn btn-primary" href="index.html" style="font-size:15px;padding:12px 30px">Открыть Leaf →</a>
+      <h2>Open your browser and start writing</h2>
+      <p>No install. No config. Sign in with GitHub and you're done.</p>
+      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+        <a class="btn btn-primary" href="index.html" style="font-size:15px;padding:12px 30px">Sign in with GitHub →</a>
+        <a class="btn btn-ghost" href="index.html" style="font-size:15px;padding:12px 30px">🧪 Try Sandbox</a>
+      </div>
     </div>
   </div>
 </section>

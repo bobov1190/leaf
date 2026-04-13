@@ -1,17 +1,17 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// AUTO-SETUP.JS — Автоматически создаёт 'leafrepo' для новых GitHub-пользователей
-//                 и мигрирует файлы из Sandbox в новый репозиторий.
-// Зависит от: github.js, firestore.js, state.js, ui.js
+// AUTO-SETUP.JS — Automatically creates 'leafrepo' for new GitHub users
+//                 and migrates files from Sandbox to the new repository.
+// Depends on: github.js, firestore.js, state.js, ui.js
 // ═══════════════════════════════════════════════════════════════════════════════
 
 /**
- * Вызывается когда у GitHub-пользователя нет ни одного vault'а.
- * 1. Получает GitHub username через API
- * 2. Создаёт репозиторий 'leafrepo' (если уже есть — пропускает)
- * 3. Регистрирует его как vault в Firestore + ставит активным
- * 4. Загружает файловое дерево
- * 5. Авто-открывает README.md (или первый файл)
- * 6. Мигрирует файлы из Sandbox (если есть)
+ * Called when a GitHub user has no vaults yet.
+ * 1. Gets the GitHub username via API
+ * 2. Creates the 'leafrepo' repository (skips if it already exists)
+ * 3. Registers it as a vault in Firestore and sets it as active
+ * 4. Loads the file tree
+ * 5. Auto-opens README.md (or the first file)
+ * 6. Migrates files from Sandbox (if any)
  */
 async function autoSetupLeafRepo() {
     const token = getTokenLocally();
@@ -20,22 +20,22 @@ async function autoSetupLeafRepo() {
         return;
     }
 
-    // Закрываем модал репозиториев если он вдруг открыт
+    // Close the repository modal if it happens to be open
     _closeAllModals();
 
-    // Показываем лоадер в сайдбаре
+    // Show loader in the sidebar
     const fileTreeEl = document.getElementById('fileTree');
     if (fileTreeEl) {
         fileTreeEl.innerHTML = `
             <div class="loading fade-in" style="padding:24px 16px;text-align:center">
                 <div class="spinner"></div>
                 <div style="font-size:12px;opacity:.6;margin-top:10px;line-height:1.5">
-                    Настраиваем ваше<br>хранилище…
+                    Setting up your<br>storage…
                 </div>
             </div>`;
     }
 
-    // ── Шаг 1: Получаем GitHub username ──────────────────────────────────────
+    // ── Step 1: Get GitHub username ───────────────────────────────────────────
     let username;
     try {
         const res = await fetch('https://api.github.com/user', {
@@ -48,12 +48,12 @@ async function autoSetupLeafRepo() {
         const data = await res.json();
         username = data.login;
     } catch (err) {
-        console.error('[auto-setup] Не удалось получить GitHub username:', err);
+        console.error('[auto-setup] Could not get GitHub username:', err);
         if (typeof showNoVaultsMessage === 'function') showNoVaultsMessage();
         return;
     }
 
-    // ── Шаг 2: Создаём репозиторий leafrepo ──────────────────────────────────
+    // ── Step 2: Create leafrepo repository ───────────────────────────────────
     let repoCreated = false;
     try {
         const res = await fetch('https://api.github.com/user/repos', {
@@ -76,12 +76,12 @@ async function autoSetupLeafRepo() {
             const e = await res.json();
             throw new Error(e.message || `HTTP ${res.status}`);
         }
-        // 422 = уже существует — продолжаем
+        // 422 = already exists — continue
     } catch (err) {
-        console.error('[auto-setup] Создание репо:', err);
+        console.error('[auto-setup] Create repo:', err);
     }
 
-    // ── Шаг 3: Добавляем vault в Firestore + ставим активным ─────────────────
+    // ── Step 3: Add vault to Firestore and set as active ──────────────────────
     const vault = await addVault(username, 'leafrepo', 'Leaf Notes');
     if (!vault) {
         if (typeof showNoVaultsMessage === 'function') showNoVaultsMessage();
@@ -90,58 +90,58 @@ async function autoSetupLeafRepo() {
 
     await setActiveVault(vault.id);
 
-    // Ставим активный vault СРАЗУ — до loadRepository()
+    // Set the active vault immediately — before loadRepository()
     const vaultObj = { id: vault.id, owner: username, repo: 'leafrepo', name: 'Leaf Notes' };
     window.currentActiveVault = vaultObj;
     if (typeof updateVaultDisplay === 'function') updateVaultDisplay(vaultObj);
 
     if (repoCreated) {
-        showToast('Репозиторий leafrepo создан ✓', 'success');
-        // Ждём пока GitHub инициализирует initial commit
+        showToast('Repository leafrepo created ✓', 'success');
+        // Wait for GitHub to complete the initial commit
         await new Promise(r => setTimeout(r, 2000));
     }
 
-    // ── Шаг 4: Загружаем репозиторий ─────────────────────────────────────────
+    // ── Step 4: Load the repository ───────────────────────────────────────────
     await loadRepository();
 
-    // ── Шаг 5: Авто-открываем файл (README → первый .md → первый любой) ──────
+    // ── Step 5: Auto-open the best file (README → first .md → first any) ─────
     _autoOpenBestFile();
 
-    // ── Шаг 6: Мигрируем файлы из Sandbox (если есть) ────────────────────────
+    // ── Step 6: Migrate files from Sandbox (if any) ───────────────────────────
     await _migrateSandboxToGitHub(username, 'leafrepo', token);
 }
 
 /**
- * Авто-открывает лучший файл из fileStructure:
- *   1. README.md в корне
- *   2. Первый .md файл
- *   3. Первый файл любого типа
+ * Auto-opens the best file from fileStructure:
+ *   1. README.md at root
+ *   2. First .md file
+ *   3. First file of any type
  */
 function _autoOpenBestFile() {
     if (!fileStructure || fileStructure.length === 0) return;
     const files = fileStructure.filter(f => f.type === 'blob');
     if (files.length === 0) return;
 
-    // Приоритет 1: README.md в корне
+    // Priority 1: README.md at root
     const readme = files.find(f => f.path.toLowerCase() === 'readme.md');
     if (readme) {
         setTimeout(() => openFileInTab(readme.path), 150);
         return;
     }
 
-    // Приоритет 2: Любой .md файл
+    // Priority 2: Any .md file
     const firstMd = files.find(f => /\.(md|markdown)$/i.test(f.path));
     if (firstMd) {
         setTimeout(() => openFileInTab(firstMd.path), 150);
         return;
     }
 
-    // Приоритет 3: Первый файл вообще
+    // Priority 3: First file of any type
     setTimeout(() => openFileInTab(files[0].path), 150);
 }
 
 /**
- * Закрывает все открытые модалы (vault, token, onboarding).
+ * Closes all open modals (vault, token, onboarding).
  */
 function _closeAllModals() {
     ['vaultModal', 'tokenModal', 'onboardingModal'].forEach(id => {
@@ -153,8 +153,8 @@ function _closeAllModals() {
 }
 
 /**
- * Загружает все sandbox-файлы из localStorage в GitHub-репозиторий,
- * затем очищает sandbox-данные.
+ * Uploads all sandbox files from localStorage to the GitHub repository,
+ * then clears the sandbox data.
  */
 async function _migrateSandboxToGitHub(owner, repo, token) {
     const FS_KEY      = 'leaf_sandbox_files';
@@ -167,7 +167,7 @@ async function _migrateSandboxToGitHub(owner, repo, token) {
     const blobs = sandboxFiles.filter(f => f.type === 'blob');
     if (blobs.length === 0) return;
 
-    showToast(`Переносим ${blobs.length} файл(ов) из Sandbox…`);
+    showToast(`Migrating ${blobs.length} file(s) from Sandbox…`);
 
     const api     = `https://api.github.com/repos/${owner}/${repo}`;
     const headers = {
@@ -196,14 +196,14 @@ async function _migrateSandboxToGitHub(owner, repo, token) {
         } catch (e) { console.warn('[migrate]', file.path, e); }
     }
 
-    // Очищаем sandbox из localStorage
+    // Clear sandbox from localStorage
     localStorage.removeItem(FS_KEY);
     blobs.forEach(f => localStorage.removeItem(CONTENT_PFX + f.path));
 
     if (uploaded > 0) {
-        showToast(`${uploaded} файл(ов) перенесено из Sandbox в leafrepo ✓`, 'success');
+        showToast(`${uploaded} file(s) migrated from Sandbox to leafrepo ✓`, 'success');
         await loadRepository();
-        _autoOpenBestFile(); // Открываем лучший файл после миграции
+        _autoOpenBestFile(); // Open the best file after migration
     }
 }
 

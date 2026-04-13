@@ -31,7 +31,7 @@ function setupEventListeners() {
         }
     });
 
-    // ── Sidebar: новый файл / новая папка ────────────────────────────────────
+    // ── Sidebar: new file / new folder ────────────────────────────────────────
     document.getElementById('newFileBtn').addEventListener('click', () => {
         const isAnon = window.currentUser && window.currentUser.isAnonymous;
         const hasVault = !!window.currentActiveVault;
@@ -41,12 +41,12 @@ function setupEventListeners() {
             if (typeof createSandboxFile === 'function') createSandboxFile('');
         } else if (hasVault) {
             // GitHub mode: prompt and create via API
-            const name = window.prompt('Имя нового файла:', 'note.md');
+            const name = window.prompt('New file name:', 'note.md');
             if (!name || !name.trim()) return;
             const path = name.trim();
             createGitHubFile(path, `# ${path.replace(/\.md$/i,'')}\n\n`);
         } else {
-            showToast('Сначала добавьте репозиторий 📁', 'error');
+            showToast('Please add a repository first 📁', 'error');
             openVaultModal();
         }
     });
@@ -56,12 +56,12 @@ function setupEventListeners() {
         if (isAnon) {
             if (typeof createSandboxFolder === 'function') createSandboxFolder('');
         } else if (window.currentActiveVault) {
-            const folderName = window.prompt('Имя новой папки:', 'new-folder');
+            const folderName = window.prompt('New folder name:', 'new-folder');
             if (!folderName || !folderName.trim()) return;
             const path = folderName.trim().replace(/^\/+|\/+$/g, '');
             createGitHubFile(`${path}/.gitkeep`, '');
         } else {
-            showToast('Сначала добавьте репозиторий 📁', 'error');
+            showToast('Please add a repository first 📁', 'error');
             openVaultModal();
         }
     });
