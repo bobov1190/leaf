@@ -18,9 +18,27 @@
   flex-shrink: 0;
 }
 .ai-panel.open {
-  width: var(--sidebar-w);
-  min-width: var(--sidebar-w);
+  width: var(--ai-panel-w, var(--sidebar-w));
+  min-width: var(--ai-panel-w, var(--sidebar-w));
   border-left: 1px solid var(--border);
+}
+
+/* ── Resize handle (drag left edge to resize, desktop only) ── */
+.ai-resize-handle {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 5px;
+  cursor: col-resize;
+  z-index: 30;
+  transition: background .15s;
+  border-radius: 0 2px 2px 0;
+}
+.ai-resize-handle:hover,
+.ai-resize-handle.resizing {
+  background: rgba(124,106,247,.4);
+}
+@media (max-width: 768px) {
+  .ai-resize-handle { display: none; }
 }
 
 /* ── Panel Toggle (mirrors sidebar-toggle exactly) ── */
@@ -41,7 +59,7 @@
   color: var(--text-muted);
 }
 .ai-panel-toggle.active {
-  right: var(--sidebar-w);
+  right: var(--ai-panel-w, var(--sidebar-w));
 }
 .ai-panel-toggle:hover { background: var(--hover-bg); color: var(--text-dim); }
 .ai-panel-toggle svg { width: 8px; height: 8px; transition: transform var(--t-med); }
@@ -80,9 +98,13 @@
   background: var(--accent-dim);
   border-bottom: 1px solid rgba(124,106,247,.1);
   flex-shrink: 0;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   cursor: default;
+  min-height: 28px;
 }
+.ai-context-badge::-webkit-scrollbar { display: none; }
 .ai-ctx-icon { font-size: 11px; flex-shrink: 0; }
 .ai-ctx-name {
   font-size: 11px;
@@ -473,8 +495,210 @@
 }
 .ai-key-save-btn:hover { background: #8d7cf9; }
 
-/* ── Responsive ───────────────────────────────────── */
+/* ── AI Edit Card (approve / deny) ───────────────────── */
+.ai-edit-card {
+  margin: 6px 10px;
+  border: 1px solid rgba(124,106,247,.35);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: rgba(124,106,247,.05);
+  animation: fadeIn .2s ease;
+}
+.ai-edit-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: rgba(124,106,247,.1);
+  border-bottom: 1px solid rgba(124,106,247,.15);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.ai-edit-card-icon { font-size: 13px; }
+.ai-edit-preview {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  color: var(--text-dim);
+  padding: 8px 10px;
+  margin: 0;
+  background: rgba(0,0,0,.18);
+  border-bottom: 1px solid rgba(124,106,247,.12);
+  white-space: pre;
+  overflow: hidden;
+  max-height: 90px;
+  line-height: 1.55;
+}
+.ai-edit-actions {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+}
+.ai-edit-apply, .ai-edit-deny {
+  font-family: 'IBM Plex Sans', -apple-system, sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 5px 14px;
+  border-radius: var(--r);
+  border: none;
+  cursor: pointer;
+  transition: background var(--t);
+}
+.ai-edit-apply {
+  background: rgba(62,200,140,.14);
+  border: 1px solid rgba(62,200,140,.3);
+  color: var(--green);
+}
+.ai-edit-apply:hover { background: rgba(62,200,140,.26); }
+.ai-edit-deny {
+  background: rgba(255,255,255,.04);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.ai-edit-deny:hover { background: var(--hover-bg); color: var(--text-dim); }
+.ai-edit-applied { font-size: 11.5px; color: var(--green); padding: 5px 0; }
+.ai-edit-denied  { font-size: 11.5px; color: var(--text-muted); padding: 5px 0; }
+
+/* ── Extra context file badges ────────────────────── */
+.ai-ctx-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(124,106,247,.14);
+  border: 1px solid rgba(124,106,247,.28);
+  border-radius: 12px;
+  padding: 2px 6px 2px 5px;
+  font-size: 10.5px;
+  color: var(--accent-text);
+  margin-left: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ai-ctx-extra-remove {
+  background: none;
+  border: none;
+  color: var(--accent-text);
+  cursor: pointer;
+  font-size: 10px;
+  padding: 0 1px;
+  opacity: .6;
+  line-height: 1;
+}
+.ai-ctx-extra-remove:hover { opacity: 1; }
+
+/* ── @ File Picker ─────────────────────────────────── */
+.ai-at-picker {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  box-shadow: 0 -8px 28px rgba(0,0,0,.45);
+  z-index: 100;
+  overflow: hidden;
+  max-height: 240px;
+  overflow-y: auto;
+  animation: fadeUp .12s ease;
+}
+.ai-at-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background var(--t);
+  border-bottom: 1px solid var(--border-faint);
+}
+.ai-at-item:last-child { border-bottom: none; }
+.ai-at-item:hover, .ai-at-item.active { background: var(--hover-bg); }
+.ai-at-icon { font-size: 12px; flex-shrink: 0; }
+.ai-at-name {
+  font-size: 12.5px;
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+.ai-at-path {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 90px;
+  text-align: right;
+}
+
+/* ── Responsive / Mobile ───────────────────────────── */
 @media (max-width: 768px) {
-  .ai-panel.open { width: 260px; min-width: 260px; }
+  /* AI panel becomes a full bottom sheet on mobile */
+  .ai-panel {
+    position: fixed !important;
+    bottom: 0; left: 0; right: 0;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 0;
+    border-left: none !important;
+    border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    z-index: 200;
+    transition: height var(--t-slow);
+    box-shadow: 0 -8px 40px rgba(0,0,0,.5);
+  }
+  .ai-panel.open {
+    height: 72vh;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
   .ai-panel-toggle { display: none; }
+
+  /* Drag handle on mobile */
+  .ai-panel::before {
+    content: '';
+    display: block;
+    width: 36px; height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin: 8px auto 4px;
+    flex-shrink: 0;
+  }
+
+  /* Inline widget — bigger touch targets */
+  .ai-inline-widget {
+    margin: 0;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+  }
+  .ai-inline-input {
+    font-size: 14px;
+  }
+  .ai-inline-send,
+  .ai-inline-accept,
+  .ai-inline-reject {
+    min-height: 36px;
+    min-width: 36px;
+    font-size: 13px;
+  }
+
+  /* @ picker on mobile */
+  .ai-at-item {
+    padding: 12px 14px;
+  }
+  .ai-at-name { font-size: 14px; }
+
+  /* Edit card */
+  .ai-edit-apply, .ai-edit-deny {
+    padding: 8px 18px;
+    font-size: 13px;
+  }
+
+  /* Input area */
+  .ai-textarea { font-size: 14px; }
+  .ai-send-btn { width: 38px; height: 38px; }
 }

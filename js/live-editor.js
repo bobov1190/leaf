@@ -75,8 +75,8 @@ function leCreate(container, content, path) {
             'Cmd-S':  () => { if (typeof saveFile === 'function') saveFile(); },
             'Ctrl-B': () => { if (typeof _fmt === 'function') _fmt('**','**','bold text'); },
             'Cmd-B':  () => { if (typeof _fmt === 'function') _fmt('**','**','bold text'); },
-            'Ctrl-I': () => { if (typeof _fmt === 'function') _fmt('*','*','italic text'); },
-            'Cmd-I':  () => { if (typeof _fmt === 'function') _fmt('*','*','italic text'); },
+            'Ctrl-I': () => { if (typeof triggerInlineChat === 'function') triggerInlineChat(); },
+            'Cmd-I':  () => { if (typeof triggerInlineChat === 'function') triggerInlineChat(); },
             'Ctrl-K': () => { if (typeof _fmtLink === 'function') _fmtLink(); },
             'Cmd-K':  () => { if (typeof _fmtLink === 'function') _fmtLink(); },
             'Tab': cm => cm.somethingSelected()
@@ -86,6 +86,7 @@ function leCreate(container, content, path) {
             'Enter': isMd ? _leAutoList : CodeMirror.Pass,
         },
     });
+    window.leInstance = _leInstance;
 
     _leInstance.setSize('100%', '100%');
     _leDirty = false;
@@ -166,6 +167,7 @@ function _leAutoList(cm) {
 
 // Destroy current editor
 function leDestroy() {
+    window.leInstance = null;
     if (typeof lpDestroy === 'function') lpDestroy();
     if (_leInstance) {
         try {

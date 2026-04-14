@@ -53,6 +53,9 @@ function displayContent(fileName, folderPath, html) {
     const contentArea = document.getElementById('contentArea');
     const cached      = currentFile ? fileCache.get(currentFile) : null;
 
+    // ── Always update AI context badge when file changes ─────────────────────
+    if (typeof updateAiContextBadge === 'function') updateAiContextBadge();
+
     // ── Live Editor (CodeMirror) ──────────────────────────────────────────────
     if (cached && cached.raw !== undefined && window.CodeMirror) {
         contentArea.innerHTML = '';
