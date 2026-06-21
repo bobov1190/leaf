@@ -1,0 +1,21 @@
+/* ═══════════════════════════════════════════════════════
+   CM6-BASE.CSS — CodeMirror 6 minimal reset
+   Full structural styles live in live-editor.css.
+   This file only provides the unsaved-dot indicator
+   which is needed before live-editor.js loads.
+   ═══════════════════════════════════════════════════════ */
+
+/* ── Unsaved dot (shown before live-editor.js loads) ── */
+.le-unsaved-dot {
+  display: none;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #7c6af7;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+.le-unsaved-dot.visible { display: inline-block; }
+
+/* ── Prevent FOUC: hide CM6 outline on focus ── */
+.cm-editor.cm-focused { outline: none; }
+

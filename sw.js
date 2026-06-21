@@ -1,0 +1,143 @@
+// ══════════════════════════════════════════════════════════════════
+// SW.JS — Service Worker: cache-first for assets, network-first for HTML
+// Version bump the CACHE_NAME string to force a cache refresh.
+// ══════════════════════════════════════════════════════════════════
+
+// ── Dev mode: set to true locally to disable caching ────────────
+// On prod this is always false (SW caches everything for speed/offline)
+const DEV_MODE = false;
+
+const CACHE_NAME = 'leaf-v6';
+
+// Local app files to pre-cache on install
+const PRECACHE = [
+    '/',
+    '/index.html',
+    // CSS
+    '/css/variables.css',
+    '/css/layout.css',
+    '/css/components.css',
+    '/css/editor-styles.css',
+    '/css/live-editor.css',
+    '/css/command-palette.css',
+    '/css/ai-chat.css',
+    '/css/ai-chat-modern.css',
+    '/css/ai-agent.css',
+    '/css/viewers.css',
+    // Core JS (always loaded)
+    '/js/perf-utils.js',
+    '/js/idb-cache.js',
+    '/js/module-loader.js',
+    '/js/tree-virtualizer.js',
+    '/js/firebase-config.js',
+    '/js/state.js',
+    '/js/ui.js',
+    '/js/firestore.js',
+    '/js/github.js',
+    '/js/token-crypto.js',
+    '/js/auto-setup.js',
+    '/js/filetree.js',
+    '/js/renderer.js',
+    '/js/editor.js',
+    '/js/tabs.js',
+    '/js/auth.js',
+    '/js/editor-patch.js',
+    '/js/autosave.js',
+    '/js/main.js',
+    '/js/setup-guide.js',
+    '/js/onboarding.js',
+    '/js/sandbox.js',
+    '/js/upload.js',
+    '/js/publish.js',
+    '/js/html-preview.js',
+    // Lazy-loaded modules (cached for offline)
+    '/js/graph.js',
+    '/js/ai-chat.js',
+    '/js/ai-agent.js',
+    '/js/md-live-preview.js',
+    '/js/live-editor.js',
+    '/js/command-palette.js',
+    '/js/pdf-pptx-viewer.js',
+    '/js/markdown-worker.js'
+];
+
+// ── Install: pre-cache app shell ──────────────────────────────────
+self.addEventListener('install', event => {
+    self.skipWaiting(); // activate immediately
+    if (DEV_MODE) return; // skip precache in dev
+    event.waitUntil(
+        caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE))
+    );
+});
+
+// ── Activate: delete old caches ───────────────────────────────────
+self.addEventListener('activate', event => {
+    event.waitUntil(
+        caches.keys()
+            .then(keys => Promise.all(
+                keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
+            ))
+            .then(() => self.clients.claim())
+    );
+});
+
+// ── Fetch: cache strategy ─────────────────────────────────────────
+self.addEventListener('fetch', event => {
+    // DEV MODE: always fetch from network, never serve from cache
+    if (DEV_MODE) {
+        event.respondWith(fetch(event.request));
+        return;
+    }
+
+    const req = event.request;
+    const url = new URL(req.url);
+
+    // Never intercept: GitHub API, Firebase, OpenRouter, auth flows
+    if (
+        url.hostname === 'api.github.com'       ||
+        url.hostname === 'openrouter.ai'         ||
+        url.hostname.includes('googleapis.com') ||
+        url.hostname.includes('firebaseio.com') ||
+        url.hostname.includes('firebaseapp.com') ||
+        url.pathname.startsWith('/__/')          // Firebase auth redirect
+    ) {
+        return; // let browser handle normally
+    }
+
+    // HTML navigation — network-first (always get latest app shell)
+    if (req.mode === 'navigate' || req.headers.get('Accept')?.includes('text/html')) {
+        event.respondWith(
+            fetch(req)
+                .then(res => {
+                    const clone = res.clone();
+                    caches.open(CACHE_NAME).then(c => c.put(req, clone));
+                    return res;
+                })
+                .catch(() => caches.match(req))
+        );
+        return;
+    }
+
+    // Everything else — cache-first, fill from network on miss
+    event.respondWith(
+        caches.match(req).then(cached => {
+            if (cached) return cached;
+
+            return fetch(req).then(res => {
+                // Only cache successful responses from trusted CDNs and own origin
+                if (res.ok && (
+                    url.hostname === location.hostname            ||
+                    url.hostname === 'cdnjs.cloudflare.com'      ||
+                    url.hostname === 'cdn.jsdelivr.net'          ||
+                    url.hostname === 'fonts.googleapis.com'      ||
+                    url.hostname === 'fonts.gstatic.com'         ||
+                    url.hostname === 'www.gstatic.com'
+                )) {
+                    const clone = res.clone();
+                    caches.open(CACHE_NAME).then(c => c.put(req, clone));
+                }
+                return res;
+            });
+        })
+    );
+});

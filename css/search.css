@@ -1,0 +1,195 @@
+/* ═══════════════════════════════════════════════════════════════════
+   SEARCH.CSS — Full-text search overlay (Ctrl+Shift+F)
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── Overlay backdrop ──────────────────────────────────────────────── */
+#searchOverlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    z-index: 1100;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 80px;
+    animation: searchFadeIn 0.15s ease;
+}
+
+#searchOverlay.hidden { display: none; }
+
+@keyframes searchFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+/* ── Dialog box ────────────────────────────────────────────────────── */
+#searchDialog {
+    width: min(680px, calc(100vw - 32px));
+    background: var(--bg-secondary, #1e1f23);
+    border: 1px solid var(--border-color, #2e2f34);
+    border-radius: 12px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 160px);
+    animation: searchSlideIn 0.15s ease;
+}
+
+@keyframes searchSlideIn {
+    from { transform: translateY(-12px); opacity: 0; }
+    to   { transform: translateY(0);     opacity: 1; }
+}
+
+/* ── Input area ────────────────────────────────────────────────────── */
+#searchInputWrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-color, #2e2f34);
+}
+
+#searchInputWrap svg {
+    flex-shrink: 0;
+    color: var(--text-muted, #6b7280);
+    width: 18px;
+    height: 18px;
+}
+
+#searchInput {
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    font-size: 15px;
+    color: var(--text-primary, #e4e4e7);
+    font-family: inherit;
+}
+
+#searchInput::placeholder { color: var(--text-muted, #6b7280); }
+
+#searchStatus {
+    font-size: 11px;
+    color: var(--text-muted, #6b7280);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* ── Results list ──────────────────────────────────────────────────── */
+#searchResults {
+    overflow-y: auto;
+    flex: 1;
+    padding: 6px 0;
+}
+
+#searchResults:empty::after {
+    content: 'Start typing to search…';
+    display: block;
+    text-align: center;
+    padding: 32px;
+    color: var(--text-muted, #6b7280);
+    font-size: 13px;
+}
+
+.search-empty {
+    text-align: center;
+    padding: 32px;
+    color: var(--text-muted, #6b7280);
+    font-size: 13px;
+}
+
+.search-result {
+    padding: 10px 16px;
+    cursor: pointer;
+    border-radius: 6px;
+    margin: 2px 6px;
+    transition: background 0.1s;
+}
+
+.search-result:hover,
+.search-result.search-active {
+    background: var(--bg-hover, rgba(124, 106, 247, 0.12));
+}
+
+.search-result-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.search-result-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary, #e4e4e7);
+}
+
+.search-result-path {
+    font-size: 11px;
+    color: var(--text-muted, #6b7280);
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 240px;
+}
+
+.search-result-snippet {
+    font-size: 12px;
+    color: var(--text-secondary, #9ca3af);
+    line-height: 1.5;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.search-result-snippet mark {
+    background: rgba(124, 106, 247, 0.3);
+    color: var(--accent, #a592ff);
+    border-radius: 2px;
+    padding: 0 1px;
+}
+
+.search-result-name mark {
+    background: rgba(124, 106, 247, 0.3);
+    color: var(--accent, #a592ff);
+    border-radius: 2px;
+    padding: 0 1px;
+}
+
+/* ── Footer ────────────────────────────────────────────────────────── */
+#searchFooter {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--border-color, #2e2f34);
+    font-size: 11px;
+    color: var(--text-muted, #6b7280);
+}
+
+#searchFooter kbd {
+    background: var(--bg-primary, #141518);
+    border: 1px solid var(--border-color, #2e2f34);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 10px;
+    font-family: inherit;
+}
+
+/* ── Index progress bar ────────────────────────────────────────────── */
+#searchIndexBar {
+    height: 2px;
+    background: var(--bg-primary, #141518);
+    overflow: hidden;
+}
+
+#searchIndexBarFill {
+    height: 100%;
+    background: var(--accent, #7c6af7);
+    width: 0%;
+    transition: width 0.3s ease;
+}

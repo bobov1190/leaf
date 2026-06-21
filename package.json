@@ -1,0 +1,29 @@
+{
+  "name": "leaf-app",
+  "version": "2.0.0",
+  "description": "Markdown note editor with GitHub integration - Optimized",
+  "private": true,
+  "scripts": {
+    "dev": "echo 'Development server - use Firebase serve or any local server'",
+    "build": "npm run minify:js && npm run minify:css",
+    "minify:js": "terser js/*.js --compress --mangle --output dist/app.min.js --source-map",
+    "minify:css": "cleancss -o dist/app.min.css css/*.css",
+    "analyze": "source-map-explorer dist/app.min.js",
+    "lighthouse": "lighthouse http://localhost:5000 --view --preset=desktop"
+  },
+  "devDependencies": {
+    "terser": "^5.26.0",
+    "clean-css-cli": "^5.6.3",
+    "source-map-explorer": "^2.5.3",
+    "lighthouse": "^11.4.0"
+  },
+  "keywords": [
+    "markdown",
+    "notes",
+    "github",
+    "editor",
+    "knowledge-base"
+  ],
+  "author": "",
+  "license": "MIT"
+}
