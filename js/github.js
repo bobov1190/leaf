@@ -76,7 +76,7 @@ async function loadRepository() {
 
         const data = await res.json();
         fileStructure = data.tree.filter(i =>
-            i.type === 'tree' || (i.type === 'blob' && isTextFile(i.path))
+            i.type === 'tree' || (i.type === 'blob' && (isTextFile(i.path) || isViewerFile(i.path)))
         );
 
         // Restore collapsed-folder state from Firestore
@@ -124,6 +124,32 @@ async function loadFile(path, forceReload = false) {
         currentFile    = path;
         currentFileSha = c.sha;
 
+        // ── Binary viewer: re-render from cached arrayBuffer ──────────────
+        if (isViewerFile(path)) {
+            const fp = document.getElementById('navFilepath');
+            if (fp) {
+                fp.innerHTML = c.folderPath
+                    ? `<span style="opacity:.45">${c.folderPath.replace(/ \/ /g, ' <span class="nav-sep">/</span> ')}</span><span class="nav-sep"> / </span><span class="nav-fname">${c.fileName}</span>`
+                    : `<span class="nav-fname">${c.fileName}</span>`;
+            }
+            document.getElementById('saveBtn').style.display   = 'none';
+            document.getElementById('cancelBtn').style.display = 'none';
+            isEditMode = false;
+            if (typeof updateAiContextBadge === 'function') updateAiContextBadge();
+            if (c.arrayBuffer && c.arrayBuffer.byteLength > 0) {
+                const contentArea = document.getElementById('contentArea');
+                if (isPDF(path)) await displayPDF(c.arrayBuffer, contentArea);
+                else             await displayPPTX(c.arrayBuffer, contentArea);
+            } else {
+                // Cache hit but empty buffer — force reload from network
+                await loadFile(path, true);
+                return;
+            }
+            if (typeof updateStatusBar   === 'function') updateStatusBar();
+            if (typeof syncTreeHighlight === 'function') syncTreeHighlight(path);
+            return;
+        }
+
         // Restore unsaved draft if present
         if (typeof AS !== 'undefined' && AS.hasPendingDraft(path, c.raw)) {
             const draft = AS.load(path);
@@ -156,10 +182,78 @@ async function loadFile(path, forceReload = false) {
         if (!res.ok) throw new Error(`Failed to load file: ${res.status}`);
 
         const data       = await res.json();
-        const raw        = decodeBase64UTF8(data.content);
         const sha        = data.sha;
         const fileName   = path.split('/').pop();
         const folderPath = path.split('/').slice(0, -1).join(' / ');
+
+        // ── Binary viewers: PDF / PPTX ────────────────────────────────────────
+        if (isViewerFile(path)) {
+            currentFileSha = sha;
+            currentFile    = path;
+
+            // Update nav breadcrumb
+            const fp = document.getElementById('navFilepath');
+            if (fp) {
+                fp.innerHTML = folderPath
+                    ? `<span style="opacity:.45">${folderPath.replace(/ \/ /g, ' <span class="nav-sep">/</span> ')}</span><span class="nav-sep"> / </span><span class="nav-fname">${fileName}</span>`
+                    : `<span class="nav-fname">${fileName}</span>`;
+            }
+
+            // Hide edit controls — binary files are read-only
+            document.getElementById('saveBtn').style.display   = 'none';
+            document.getElementById('cancelBtn').style.display = 'none';
+            isEditMode = false;
+
+            // ── Resolve ArrayBuffer ───────────────────────────────────────────
+            // GitHub Contents API returns inline base64 only for files ≤ 1 MB.
+            // Larger files have content === "" — use download_url for raw bytes.
+            let arrayBuffer;
+            if (data.content && data.content.replace(/\s/g, '').length > 0) {
+                // Small file: decode inline base64
+                arrayBuffer = base64ToArrayBuffer(data.content);
+            } else if (data.download_url) {
+                // Large file (> 1 MB): use download_url — it's a pre-signed raw URL
+                // that already carries auth. Do NOT add an Authorization header here
+                // or GitHub's raw server will reject it with 401.
+                document.getElementById('contentArea').innerHTML = `
+                    <div class="loading fade-in">
+                        <div class="spinner"></div>
+                        <div>Downloading file…</div>
+                    </div>`;
+                const rawRes = await fetch(data.download_url);
+                if (!rawRes.ok) throw new Error(`Download failed: ${rawRes.status}`);
+                arrayBuffer = await rawRes.arrayBuffer();
+            } else {
+                throw new Error('File content unavailable from GitHub API.');
+            }
+
+            // Pre-cache so AI context badge updates correctly
+            fileCache.set(path, { fileName, folderPath, html: null, raw: null, sha, arrayBuffer, extractedText: null });
+            if (typeof updateAiContextBadge === 'function') updateAiContextBadge();
+
+            // Render and extract text
+            const contentArea   = document.getElementById('contentArea');
+            const extractedText = isPDF(path)
+                ? await displayPDF(arrayBuffer, contentArea)
+                : await displayPPTX(arrayBuffer, contentArea);
+
+            // Store extracted text for AI
+            const cached = fileCache.get(path);
+            if (cached) {
+                cached.extractedText = extractedText;
+                cached.raw           = extractedText;   // used by statusBar + AI
+            }
+
+            if (typeof updateAiContextBadge === 'function') updateAiContextBadge();
+            if (typeof updateStatusBar      === 'function') updateStatusBar();
+            if (typeof syncTreeHighlight    === 'function') syncTreeHighlight(path);
+            // Update active-tab path
+            const activeTab = tabs.find(t => t.id === activeTabId);
+            if (activeTab) renderTabBar();
+            return;
+        }
+
+        const raw        = decodeBase64UTF8(data.content);
 
         let html;
         if (isMarkdown(path)) {
@@ -294,7 +388,7 @@ async function moveFileGitHub(srcPath, destPath) {
 
 async function createGitHubFile(path, content = '') {
     const api = getGithubAPI();
-    if (!api) { showToast('No active repository', 'error'); return; }
+    if (!api) { showToast('No active repository', 'error'); return false; }
     try {
         const res = await fetch(`${api}/contents/${path}`, {
             method: 'PUT',
@@ -311,9 +405,11 @@ async function createGitHubFile(path, content = '') {
         showToast(`File "${path.split('/').pop()}" created ✓`, 'success');
         await loadRepository();
         setTimeout(() => openFileInTab(path), 400);
+        return true;
     } catch (err) {
         console.error(err);
         showToast('Error creating file: ' + err.message, 'error');
+        return false;
     }
 }
 

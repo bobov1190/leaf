@@ -192,3 +192,94 @@
     overflow: hidden;
     pointer-events: none;
 }
+
+
+
+/* ════════════════════════════════════════
+   LIVE PREVIEW — rendered blocks
+   (tables, checkboxes, bullets, quotes, hr, code fences)
+   NB: no margins on line classes — CM5 measures line height from the DOM.
+   ════════════════════════════════════════ */
+
+/* Horizontal rule: text is hidden, draw a line through the middle */
+.lp-hr {
+    background: linear-gradient(
+        transparent calc(50% - 1px),
+        #3a3a4a calc(50% - 1px), #3a3a4a calc(50% + 1px),
+        transparent calc(50% + 1px));
+}
+
+/* Blockquote */
+.lp-quote {
+    border-left: 3px solid #6a5fd6;
+    padding-left: 10px;
+    background: rgba(124,106,247,.05);
+}
+
+/* Fenced code blocks */
+.lp-code, .lp-fence {
+    background: rgba(255,255,255,.04);
+    border-left: 2px solid #3a3550;
+    padding-left: 10px;
+}
+.lp-fence { opacity: .55; }
+.lp-code, .lp-code span { color: #c9cbd1 !important; font-style: normal !important; font-weight: 400 !important; }
+
+/* Bullets */
+.lp-bullet {
+    color: #9ece6a;
+    font-weight: 700;
+    display: inline-block;
+}
+
+/* Task checkboxes */
+.lp-checkbox {
+    display: inline-block;
+    width: 15px; height: 15px;
+    box-sizing: border-box;
+    border: 1.5px solid #7c6af7;
+    border-radius: 4px;
+    margin-right: 5px;
+    vertical-align: -2px;
+    cursor: pointer;
+    text-align: center;
+    line-height: 12px;
+    font-size: 11px;
+    color: #fff;
+    user-select: none;
+}
+.lp-checkbox:hover   { background: rgba(124,106,247,.25); }
+.lp-checkbox.checked { background: #7c6af7; }
+.lp-done, .lp-done span { color: #6b6b78 !important; text-decoration: line-through; }
+
+/* Tables */
+.lp-table-wrap {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 4px 0;
+    vertical-align: top;
+    cursor: text;
+}
+.lp-table-wrap table { border-collapse: collapse; font-size: .95em; }
+.lp-table-wrap th,
+.lp-table-wrap td {
+    border: 1px solid #33333f;
+    padding: 6px 14px;
+    white-space: normal;
+}
+.lp-table-wrap th { background: #1f1f2b; color: #eaeaeb; font-weight: 600; }
+.lp-table-wrap tbody tr:nth-child(even) td { background: rgba(255,255,255,.025); }
+.lp-table-wrap strong { color: #eaeaeb; }
+.lp-table-wrap em     { color: #bdbebf; }
+.lp-table-wrap del    { color: #666; }
+.lp-table-wrap code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    color: #c792ea;
+    background: rgba(255,255,255,.07);
+    padding: 1px 4px;
+    border-radius: 3px;
+}
+.lp-table-wrap .lp-wiki,
+.lp-table-wrap .lp-link { color: #7c6af7; }

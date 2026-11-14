@@ -11,9 +11,6 @@ let aiInlineWidget      = null;
 let aiExtraContextFiles = [];    // [{ path, name, content }] added via @
 let aiAtPickerActive    = false;
 
-// Edit-intent keywords (Russian + English)
-const AI_EDIT_RE = /\b(добавь|добавить|измени|изменить|удали|удалить|перепиши|переписать|вставь|вставить|дополни|дополнить|исправь|исправить|замени|заменить|add|insert|append|prepend|remove|delete|edit|change|rewrite|replace|fix|update|modify|put|write into|write to)\b/i;
-
 // ── API key helpers ───────────────────────────────────────────
 
 function getAiKey() {
@@ -98,6 +95,17 @@ function updateAiContextBadge() {
 
 function getAiFileContext() {
     if (!currentFile) return null;
+
+    // Binary viewers: use extracted text
+    if (isViewerFile(currentFile)) {
+        const cached = fileCache.get(currentFile);
+        if (cached?.extractedText) {
+            const label = isPDF(currentFile) ? '[PDF]' : '[PPTX]';
+            return { name: `${label} ${currentFile.split('/').pop()}`, content: cached.extractedText };
+        }
+        return null;
+    }
+
     if (window.leInstance?.getValue)
         return { name: currentFile.split('/').pop(), content: window.leInstance.getValue() };
     const cached = fileCache.get(currentFile);
@@ -127,6 +135,43 @@ async function loadFileForContext(path) {
     if (aiExtraContextFiles.find(f => f.path === path)) return;
 
     let content = null;
+
+    // ── Binary viewers: extract text without rendering ───────────────────
+    if (isViewerFile(path)) {
+        const cached = fileCache.get(path);
+        if (cached?.extractedText) {
+            content = cached.extractedText;
+        } else {
+            showToast(`⏳ Extracting text from ${name}…`);
+            try {
+                const api = getGithubAPI();
+                const res = await fetch(`${api}/contents/${path}?_=${Date.now()}`, { headers: authHeaders() });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data        = await res.json();
+                const arrayBuffer = base64ToArrayBuffer(data.content);
+                content = isPDF(path)
+                    ? await extractPDFText(arrayBuffer)
+                    : await extractPPTXText(arrayBuffer);
+                fileCache.set(path, {
+                    raw: content, extractedText: content,
+                    fileName: name, folderPath: path.split('/').slice(0, -1).join(' / '),
+                    html: null, sha: data.sha, arrayBuffer,
+                });
+            } catch (e) {
+                console.error(e);
+                showToast(`⚠ Couldn't extract text from ${name}`);
+                return;
+            }
+        }
+        if (!content) { showToast(`⚠ No text found in ${name}`); return; }
+        const label = isPDF(path) ? '[PDF]' : '[PPTX]';
+        aiExtraContextFiles.push({ path, name: `${label} ${name}`, content });
+        updateAiContextBadge();
+        showToast(`✓ Added ${name} to context`);
+        return;
+    }
+
+    // ── Text files (existing logic) ──────────────────────────────────────
     const cached = fileCache.get(path);
     if (cached?.raw != null) {
         content = cached.raw;
@@ -152,17 +197,16 @@ async function loadFileForContext(path) {
     showToast(`✓ Added ${name} to context`);
 }
 
-// Apply edit to the editor
-function applyAiEdit(newContent) {
-    if (window.leInstance?.setValue) {
-        window.leInstance.setValue(newContent);
-        if (currentFile && fileCache.has(currentFile)) {
-            fileCache.get(currentFile).raw = newContent;
-        }
-        showToast('✓ Applied — Ctrl+S to save');
-    } else {
-        showToast('⚠ No active editor');
-    }
+// Apply edit to the editor (minimal change keeps cursor, scroll and undo history)
+function setEditorText(cm, next) {
+    const prev = cm.getValue();
+    if (prev === next) return;
+    const max = Math.min(prev.length, next.length);
+    let s = 0;
+    while (s < max && prev.charCodeAt(s) === next.charCodeAt(s)) s++;
+    let e = 0;
+    while (e < max - s && prev.charCodeAt(prev.length - 1 - e) === next.charCodeAt(next.length - 1 - e)) e++;
+    cm.replaceRange(next.slice(s, next.length - e), cm.posFromIndex(s), cm.posFromIndex(prev.length - e));
 }
 
 // ── @ File Picker ─────────────────────────────────────────────
@@ -179,9 +223,7 @@ function showAtPicker(ta, query) {
     closeAtPicker();
     aiAtPickerActive = true;
 
-    const files = getFileList().filter(f =>
-        !query || f.name.toLowerCase().includes(query.toLowerCase())
-    ).slice(0, 12);
+    const files = rankFiles(getFileList(), query).slice(0, 12);
 
     if (!files.length) return;
 
@@ -257,88 +299,789 @@ function showAiKeyBanner() {
     };
 }
 
-// ── Edit card ─────────────────────────────────────────────────
-// targetFilePath: the file the AI is editing (captured at send time)
-// If it's not the current open file, we open it first before applying.
+// ── Request layer ─────────────────────────────────────────────
 
-function renderAiEditCard(newContent, container, targetFilePath) {
+const AI_MODELS = [
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
+    'nvidia/nemotron-3-super-120b-a12b:free',
+].filter(m => m.endsWith(':free'));
+const AI_ENDPOINT      = 'https://openrouter.ai/api/v1/chat/completions';
+const AI_MAX_TOKENS    = 8000;
+const AI_INLINE_TOKENS = 3000;
+const AI_CTX_LIMIT     = 30000;
+const AI_EXTRA_LIMIT   = 8000;
+const AI_HISTORY_LIMIT = 14;
+const AI_MAX_READ_STEPS = 4;
+const AI_STOP_SVG = '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></svg>';
+
+let aiBusy        = false;
+let aiAbort       = null;
+let aiInlineAbort = null;
+
+function aiSleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function cleanReply(raw) {
+    return (raw || '')
+        .replace(/<think>[\s\S]*?<\/think>\s*/g, '')
+        .replace(/^\s*<think>[\s\S]*$/, '')
+        .trim();
+}
+
+function aiMd(t) {
+    return typeof marked !== 'undefined'
+        ? marked.parse(t)
+        : escapeHtml(t).replace(/\n/g, '<br>');
+}
+
+function aiHighlight(root) {
+    if (typeof hljs === 'undefined') return;
+    root.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
+}
+
+async function aiRequestOnce(model, messages, maxTokens, onDelta, signal) {
+    const res = await fetch(AI_ENDPOINT, {
+        method: 'POST',
+        signal,
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${getAiKey()}`,
+            'HTTP-Referer': window.location.origin,
+            'X-Title': 'Leaf Notes',
+        },
+        body: JSON.stringify({ model, max_tokens: maxTokens, messages, stream: !!onDelta }),
+    });
+
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const e = new Error(err.error?.message || `HTTP ${res.status}`);
+        e.status = res.status;
+        if (res.status === 401) {
+            e.badKey = true;
+            e.message = 'Invalid key — re-enter it above.';
+        }
+        e.retryable = res.status >= 500 || res.status === 408;
+        throw e;
+    }
+
+    if (!onDelta || !res.body) {
+        const data = await res.json();
+        return {
+            text:   data.choices?.[0]?.message?.content || '',
+            finish: data.choices?.[0]?.finish_reason || null,
+        };
+    }
+
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '', text = '', finish = null;
+
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) !== -1) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line.startsWith('data:')) continue;
+            const payload = line.slice(5).trim();
+            if (!payload || payload === '[DONE]') continue;
+            let j;
+            try { j = JSON.parse(payload); } catch { continue; }
+            if (j.error) {
+                if (text) return { text, finish: 'error' };
+                const e = new Error(j.error.message || 'Stream error');
+                e.retryable = true;
+                throw e;
+            }
+            const ch = j.choices?.[0];
+            const d  = ch?.delta?.content;
+            if (d) { text += d; onDelta(text); }
+            if (ch?.finish_reason) finish = ch.finish_reason;
+        }
+    }
+    return { text, finish };
+}
+
+// Tries each model in order, retries transient failures, streams when onDelta is given
+async function aiRequest({ messages, maxTokens, onDelta, signal }) {
+    let lastErr = null;
+    for (const model of AI_MODELS) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                const out = await aiRequestOnce(model, messages, maxTokens, onDelta, signal);
+                if (!cleanReply(out.text)) {
+                    const e = new Error(out.finish === 'length'
+                        ? 'The model ran out of tokens while thinking.'
+                        : 'Empty response from the model.');
+                    e.retryable = true;
+                    throw e;
+                }
+                return out;
+            } catch (e) {
+                if (e.name === 'AbortError') throw e;
+                lastErr = e;
+                if (e.badKey) {
+                    localStorage.removeItem('leaf_openrouter_key');
+                    showAiKeyBanner();
+                    throw e;
+                }
+                if (e.status === undefined && e.retryable === undefined) e.retryable = true;
+                if (!e.retryable) break;
+                await aiSleep(600 * (attempt + 1));
+            }
+        }
+    }
+    if (lastErr?.status === 429) lastErr.message = 'Free model rate limit reached — try again in a minute.';
+    throw lastErr || new Error('Request failed');
+}
+
+function setAiBusy(on) {
+    aiBusy = on;
+    const btn = document.getElementById('aiSendBtn');
+    if (!btn) return;
+    btn.disabled = false;
+    if (on) {
+        btn.dataset.idle = btn.innerHTML;
+        btn.innerHTML = AI_STOP_SVG;
+        btn.title = 'Stop';
+    } else {
+        if (btn.dataset.idle) btn.innerHTML = btn.dataset.idle;
+        delete btn.dataset.idle;
+        btn.title = '';
+    }
+}
+
+// ── Styles for diff cards and streaming ───────────────────────
+
+function injectAiStyles() {
+    if (document.getElementById('aiExtraStyles')) return;
+    const s = document.createElement('style');
+    s.id = 'aiExtraStyles';
+    s.textContent =
+        '.ai-diff{white-space:pre-wrap;word-break:break-word}' +
+        '.ai-diff-line{display:block;padding:0 6px;margin:0 -6px}' +
+        '.ai-diff-add{background:rgba(80,200,120,.16);color:#8fe3a8}' +
+        '.ai-diff-del{background:rgba(255,95,95,.14);color:#f39a9a}' +
+        '.ai-diff-ctx{opacity:.5}' +
+        '.ai-diff-more,.ai-diff-sep{display:block;opacity:.45;font-style:italic}' +
+        '.ai-edit-warn{padding:6px 12px;font-size:12px;color:#e8b86a}' +
+        '.ai-edit-undo{margin-left:10px;background:transparent;border:1px solid currentColor;border-radius:6px;padding:2px 8px;color:inherit;cursor:pointer;font-size:12px;opacity:.8}' +
+        '.ai-edit-undo:hover{opacity:1}' +
+        '.ai-edit-apply:disabled{opacity:.4;cursor:not-allowed}' +
+        '.ai-stream-status{opacity:.6;font-size:12.5px;margin-top:4px}' +
+        '.ai-edit-summary{padding:8px 12px 0;font-size:12.5px;opacity:.85}' +
+        '.ai-rev-del{background:rgba(255,95,95,.16)}' +
+        '.ai-rev-del-text{text-decoration:line-through;text-decoration-color:rgba(255,130,130,.7);opacity:.75}' +
+        '.ai-hunk{margin:2px 0 8px;border-left:3px solid #4fcf80;background:rgba(80,200,120,.10);border-radius:0 6px 6px 0;font-size:13px;overflow:hidden}' +
+        '.ai-hunk-del{border-left-color:#e5675f;background:rgba(255,95,95,.08)}' +
+        '.ai-hunk-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 8px;font-size:11.5px}' +
+        '.ai-hunk-label{opacity:.7}' +
+        '.ai-hunk-btns{display:flex;gap:6px}' +
+        '.ai-hunk-btns button{border-radius:5px;padding:2px 10px;font-size:11.5px;cursor:pointer;border:1px solid transparent}' +
+        '.ai-hunk-accept{background:#2f9e60;color:#fff}' +
+        '.ai-hunk-accept:hover{background:#38b36e}' +
+        '.ai-hunk-reject{background:transparent;color:inherit;border-color:rgba(255,255,255,.25)!important;opacity:.85}' +
+        '.ai-hunk-reject:hover{opacity:1}' +
+        '.ai-hunk-add{margin:0;padding:2px 10px 8px;white-space:pre-wrap;word-break:break-word;color:#9be8b3;font:inherit;background:transparent}';
+    document.head.appendChild(s);
+}
+
+// ── Edit parsing ──────────────────────────────────────────────
+// Reply formats:
+//  <leaf-patch> SEARCH/REPLACE blocks </leaf-patch>   (preferred, small and precise)
+//  <leaf-edit> full new file </leaf-edit>              (up to the LAST closing tag)
+//  ```leaf-edit ... ```                                (legacy, closing fence = LAST fence-only line)
+// An unterminated block (cut off by max_tokens) returns null, so a truncated
+// file can never be offered as an edit.
+
+function splitEditBlock(content) {
+    const tagM = content.match(/<leaf-edit>\r?\n?([\s\S]*)<\/leaf-edit>/);
+    if (tagM) {
+        return {
+            before: content.slice(0, tagM.index),
+            edit:   tagM[1].replace(/\r?\n$/, ''),
+            after:  content.slice(tagM.index + tagM[0].length),
+        };
+    }
+
+    const openM = content.match(/`{3,}leaf-edit[ \t]*\r?\n/);
+    if (!openM) return null;
+    const lines = content.slice(openM.index + openM[0].length).split('\n');
+    let closeIdx = -1;
+    for (let i = lines.length - 1; i >= 0; i--) {
+        if (/^`{3,}\s*$/.test(lines[i])) { closeIdx = i; break; }
+    }
+    if (closeIdx === -1) return null;
+    return {
+        before: content.slice(0, openM.index),
+        edit:   lines.slice(0, closeIdx).join('\n').replace(/\r$/, ''),
+        after:  lines.slice(closeIdx + 1).join('\n'),
+    };
+}
+
+function parsePatchBlocks(body) {
+    const blocks = [];
+    const re = /<{7} SEARCH[ \t]*\r?\n([\s\S]*?)\r?\n?={7}[ \t]*\r?\n([\s\S]*?)>{7} REPLACE/g;
+    let m;
+    while ((m = re.exec(body))) {
+        blocks.push({
+            search:  m[1].replace(/\r/g, ''),
+            replace: m[2].replace(/\r/g, '').replace(/\n$/, ''),
+        });
+    }
+    return blocks;
+}
+
+function parseAiEdit(content) {
+    const pm = content.match(/<leaf-patch>\r?\n?([\s\S]*)<\/leaf-patch>/);
+    if (pm) {
+        const blocks = parsePatchBlocks(pm[1]);
+        if (blocks.length) {
+            return {
+                kind: 'patch', blocks,
+                before: content.slice(0, pm.index),
+                after:  content.slice(pm.index + pm[0].length),
+            };
+        }
+    }
+    const full = splitEditBlock(content);
+    if (full) return { kind: 'full', content: full.edit, before: full.before, after: full.after };
+    return null;
+}
+
+function patchApplyOne(text, search, replace) {
+    if (!search.trim()) return null;
+    const idx = text.indexOf(search);
+    if (idx !== -1) return text.slice(0, idx) + replace + text.slice(idx + search.length);
+
+    const lines = text.split('\n');
+    const sl = search.split('\n').map(s => s.trim());
+    for (let i = 0; i + sl.length <= lines.length; i++) {
+        let ok = true;
+        for (let j = 0; j < sl.length; j++) {
+            if (lines[i + j].trim() !== sl[j]) { ok = false; break; }
+        }
+        if (ok) {
+            lines.splice(i, sl.length, ...replace.split('\n'));
+            return lines.join('\n');
+        }
+    }
+    return null;
+}
+
+function applyPatchBlocks(text, blocks) {
+    let out = text, applied = 0;
+    const failed = [];
+    blocks.forEach((b, i) => {
+        if (!b.search.trim()) {
+            out = out.trim() ? out.replace(/\s+$/, '') + '\n\n' + b.replace : b.replace;
+            applied++;
+            return;
+        }
+        const r = patchApplyOne(out, b.search, b.replace);
+        if (r === null) failed.push(i);
+        else { out = r; applied++; }
+    });
+    return { text: out, applied, failed };
+}
+
+async function waitForEditor(path) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 4000) {
+        if (currentFile === path && window.leInstance?.getValue) {
+            await aiSleep(80);
+            return true;
+        }
+        await aiSleep(80);
+    }
+    return false;
+}
+
+// ── Inline review (changes shown in the note itself) ──────────
+// The document stays untouched while reviewing: removed lines are highlighted red,
+// added lines appear as green blocks under them, each with its own Accept / Reject.
+// Saving during review therefore always saves the original plus accepted hunks only.
+
+let aiReview = null;
+
+function computeHunks(oldText, newText) {
+    const A = oldText.split('\n'), B = newText.split('\n');
+    let s = 0;
+    while (s < A.length && s < B.length && A[s] === B[s]) s++;
+    let e = 0;
+    while (e < A.length - s && e < B.length - s && A[A.length - 1 - e] === B[B.length - 1 - e]) e++;
+    const a = A.slice(s, A.length - e), b = B.slice(s, B.length - e);
+    const n = a.length, m = b.length;
+    const hunks = [];
+    if (!n && !m) return hunks;
+    if (!n || !m || n * m > 4e6) return [{ a: s, b: s + n, add: b }];
+
+    const W  = m + 1;
+    const dp = new Uint32Array((n + 1) * W);
+    for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+            dp[i * W + j] = a[i] === b[j]
+                ? dp[(i + 1) * W + j + 1] + 1
+                : Math.max(dp[(i + 1) * W + j], dp[i * W + j + 1]);
+        }
+    }
+
+    let i = 0, j = 0, cur = null;
+    const flush = () => { if (cur) { hunks.push(cur); cur = null; } };
+    while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) {
+            flush(); i++; j++;
+        } else if (j < m && (i === n || dp[i * W + j + 1] >= dp[(i + 1) * W + j])) {
+            cur = cur || { a: s + i, b: s + i, add: [] };
+            cur.add.push(b[j]); j++;
+        } else {
+            cur = cur || { a: s + i, b: s + i, add: [] };
+            i++; cur.b = s + i;
+        }
+    }
+    flush();
+    return hunks;
+}
+
+function decorateHunk(session, h) {
+    const cm = session.cm;
+    h.state = 'pending';
+    h.handles = [];
+    h.marker = null;
+    h.bookmark = null;
+    h.atEnd = false;
+
+    let anchor, above = false;
+    if (h.b > h.a) {
+        const last = h.b - 1;
+        h.marker = cm.markText(
+            { line: h.a, ch: 0 },
+            { line: last, ch: cm.getLine(last).length },
+            { className: 'ai-rev-del-text', clearWhenEmpty: false, inclusiveLeft: false, inclusiveRight: false }
+        );
+        for (let l = h.a; l < h.b; l++) {
+            const hd = cm.getLineHandle(l);
+            cm.addLineClass(hd, 'background', 'ai-rev-del');
+            h.handles.push(hd);
+        }
+        anchor = cm.getLineHandle(last);
+    } else {
+        const lastLine = cm.lastLine();
+        if (h.a > lastLine) {
+            h.atEnd = true;
+            h.bookmark = cm.setBookmark({ line: lastLine, ch: cm.getLine(lastLine).length });
+            anchor = cm.getLineHandle(lastLine);
+        } else {
+            h.bookmark = cm.setBookmark({ line: h.a, ch: 0 }, { insertLeft: true });
+            if (h.a > 0) anchor = cm.getLineHandle(h.a - 1);
+            else { anchor = cm.getLineHandle(0); above = true; }
+        }
+    }
+    h.anchor = anchor;
+
+    const del = h.b - h.a, add = h.add.length;
+    const el = document.createElement('div');
+    el.className = 'ai-hunk' + (add ? '' : ' ai-hunk-del');
+    el.innerHTML =
+        `<div class="ai-hunk-bar">` +
+          `<span class="ai-hunk-label">✨ ${del ? '−' + del : ''}${del && add ? ' ' : ''}${add ? '+' + add : ''}</span>` +
+          `<span class="ai-hunk-btns">` +
+            `<button class="ai-hunk-accept">✓ Accept</button>` +
+            `<button class="ai-hunk-reject">✕ Reject</button>` +
+          `</span>` +
+        `</div>` +
+        (add ? `<pre class="ai-hunk-add">${escapeHtml(h.add.join('\n'))}</pre>` : '');
+    el.querySelector('.ai-hunk-accept').onclick = () => { resolveHunk(session, h, true);  afterResolve(session); };
+    el.querySelector('.ai-hunk-reject').onclick = () => { resolveHunk(session, h, false); afterResolve(session); };
+    h.widget = cm.addLineWidget(anchor, el, { above, coverGutter: false, noHScroll: true });
+}
+
+function clearHunk(session, h) {
+    try { h.marker?.clear(); } catch {}
+    try { h.bookmark?.clear(); } catch {}
+    try { h.widget?.clear(); } catch {}
+    for (const hd of h.handles || []) {
+        try { session.cm.removeLineClass(hd, 'background', 'ai-rev-del'); } catch {}
+    }
+}
+
+function resolveHunk(session, h, accept) {
+    if (h.state !== 'pending') return;
+    const cm = session.cm;
+    cm.operation(() => {
+        if (accept) {
+            if (h.marker) {
+                const r = h.marker.find();
+                if (r) {
+                    const a = r.from.line, b = r.to.line;
+                    if (h.add.length) {
+                        cm.replaceRange(h.add.join('\n'), { line: a, ch: 0 }, { line: b, ch: cm.getLine(b).length });
+                    } else if (b < cm.lastLine()) {
+                        cm.replaceRange('', { line: a, ch: 0 }, { line: b + 1, ch: 0 });
+                    } else if (a > 0) {
+                        cm.replaceRange('', { line: a - 1, ch: cm.getLine(a - 1).length }, { line: b, ch: cm.getLine(b).length });
+                    } else {
+                        cm.replaceRange('', { line: 0, ch: 0 }, { line: b, ch: cm.getLine(b).length });
+                    }
+                }
+            } else if (h.bookmark) {
+                const p = h.bookmark.find();
+                if (p) {
+                    cm.replaceRange(h.atEnd ? '\n' + h.add.join('\n') : h.add.join('\n') + '\n', p);
+                }
+            }
+        }
+        clearHunk(session, h);
+    });
+    h.state = accept ? 'accepted' : 'rejected';
+}
+
+function afterResolve(session) {
+    if (session.cm === window.leInstance && currentFile && fileCache.has(currentFile)) {
+        fileCache.get(currentFile).raw = session.cm.getValue();
+    }
+    if (session.hunks.every(h => h.state !== 'pending')) {
+        session.active = false;
+        if (aiReview === session) aiReview = null;
+        session.handlers.onDone(session);
+    } else {
+        session.handlers.onProgress(session);
+    }
+}
+
+function resolveAllHunks(session, accept) {
+    const pending = session.hunks.filter(h => h.state === 'pending');
+    for (let i = pending.length - 1; i >= 0; i--) resolveHunk(session, pending[i], accept);
+    afterResolve(session);
+    if (accept) showToast('✓ Applied — Ctrl+S to save');
+}
+
+function isReviewLive(session) {
+    return !!session && session.active && aiReview === session &&
+           session.cm === window.leInstance && currentFile === session.path;
+}
+
+function focusFirstHunk(session) {
+    const h = session.hunks.find(x => x.state === 'pending');
+    if (!h) return;
+    const n = session.cm.getLineNumber(h.anchor);
+    if (n != null) session.cm.scrollIntoView({ line: n, ch: 0 }, 140);
+}
+
+function endAiReview(reason) {
+    const s = aiReview;
+    if (!s) return;
+    aiReview = null;
+    s.active = false;
+    try {
+        s.cm.operation(() => s.hunks.forEach(h => { if (h.state === 'pending') { clearHunk(s, h); h.state = 'skipped'; } }));
+    } catch {}
+    s.handlers.onEnd?.(reason);
+}
+
+function startAiReview(cm, path, next, handlers) {
+    endAiReview('superseded');
+    const base  = cm.getValue();
+    const hunks = computeHunks(base, next);
+    if (!hunks.length) return null;
+    const session = { cm, path, base, hunks, handlers, active: true };
+    cm.operation(() => hunks.forEach(h => decorateHunk(session, h)));
+    aiReview = session;
+    return session;
+}
+
+// ── Edit card ─────────────────────────────────────────────────
+// The card is the control panel; the actual changes are shown inside the note.
+// targetFilePath: the file the AI is editing (captured at send time)
+
+function renderAiEditCard(parsed, container, targetFilePath) {
     const card = document.createElement('div');
     card.className = 'ai-edit-card';
-    const lines   = newContent.split('\n');
-    const preview = lines.slice(0, 8).join('\n') + (lines.length > 8 ? '\n…' : '');
-    const targetName = targetFilePath ? targetFilePath.split('/').pop() : null;
-    const headerLabel = targetName
-        ? `Proposed edit · ${lines.length} lines · ${escapeHtml(targetName)}`
-        : `Proposed edit · ${lines.length} lines`;
+    const name = targetFilePath ? escapeHtml(targetFilePath.split('/').pop()) : '';
 
     card.innerHTML =
         `<div class="ai-edit-card-header">` +
           `<span class="ai-edit-card-icon">✏️</span>` +
-          `<span class="ai-edit-card-title">${headerLabel}</span>` +
+          `<span class="ai-edit-card-title">Proposed edit${name ? ' · ' + name : ''}</span>` +
         `</div>` +
-        `<pre class="ai-edit-preview">${escapeHtml(preview)}</pre>` +
-        `<div class="ai-edit-actions">` +
-          `<button class="ai-edit-apply">✓ Apply</button>` +
-          `<button class="ai-edit-deny">✕ Discard</button>` +
-        `</div>`;
+        `<div class="ai-edit-summary"></div>` +
+        `<div class="ai-edit-warn" hidden></div>` +
+        `<div class="ai-edit-actions"></div>`;
 
-    card.querySelector('.ai-edit-apply').onclick = async () => {
-        // If the target file is not currently open, open it in a new tab first
+    const summary = card.querySelector('.ai-edit-summary');
+    const warn    = card.querySelector('.ai-edit-warn');
+    const actions = card.querySelector('.ai-edit-actions');
+    let session = null;
+
+    const buttons = list => {
+        actions.innerHTML = '';
+        list.forEach(b => {
+            const el = document.createElement('button');
+            el.className = b.cls;
+            el.textContent = b.label;
+            el.onclick = b.fn;
+            actions.appendChild(el);
+        });
+    };
+    const status = (cls, text) => {
+        actions.innerHTML = '';
+        const s = document.createElement('span');
+        s.className = cls;
+        s.textContent = text;
+        actions.appendChild(s);
+        return s;
+    };
+
+    const begin = async () => {
+        summary.textContent = 'Preparing…';
         if (targetFilePath && targetFilePath !== currentFile) {
             openFileInTab(targetFilePath, true);
-            // Give the editor time to load the file
-            await new Promise(resolve => setTimeout(resolve, 650));
+            await waitForEditor(targetFilePath);
         }
-        applyAiEdit(newContent);
-        card.querySelector('.ai-edit-actions').innerHTML =
-            `<span class="ai-edit-applied">✓ Applied — save with Ctrl+S</span>`;
+        const cm = window.leInstance;
+        if (!cm?.getValue) {
+            summary.textContent = '';
+            showToast('⚠ No active editor');
+            buttons([{ cls: 'ai-edit-apply', label: '👁 Review in note', fn: begin }]);
+            return false;
+        }
+
+        const base = cm.getValue();
+        let next;
+        if (parsed.kind === 'patch') {
+            const r = applyPatchBlocks(base, parsed.blocks);
+            if (!r.applied) {
+                summary.textContent = '';
+                warn.hidden = false;
+                warn.textContent = "⚠ Can't find the text to change in the current note.";
+                buttons([{ cls: 'ai-edit-deny', label: '✕ Dismiss', fn: () => { warn.hidden = true; status('ai-edit-denied', '✕ Dismissed'); } }]);
+                return false;
+            }
+            if (r.failed.length) {
+                warn.hidden = false;
+                warn.textContent = `⚠ ${r.failed.length} of ${parsed.blocks.length} changes can't be matched and were skipped`;
+            } else {
+                warn.hidden = true;
+            }
+            next = r.text;
+        } else {
+            warn.hidden = true;
+            next = parsed.content;
+        }
+
+        session = startAiReview(cm, targetFilePath || currentFile, next, handlers);
+        if (!session) {
+            summary.textContent = 'No changes — the note already matches this proposal.';
+            buttons([]);
+            return false;
+        }
+        showReviewing(session);
+        focusFirstHunk(session);
+        return true;
     };
-    card.querySelector('.ai-edit-deny').onclick = () => {
-        card.querySelector('.ai-edit-actions').innerHTML =
-            `<span class="ai-edit-denied">✕ Discarded</span>`;
+
+    const live = async fn => {
+        if (!isReviewLive(session) && !(await begin())) return;
+        fn();
+    };
+
+    const showReviewing = s => {
+        const pending = s.hunks.filter(h => h.state === 'pending');
+        const add = pending.reduce((n, h) => n + h.add.length, 0);
+        const del = pending.reduce((n, h) => n + (h.b - h.a), 0);
+        summary.textContent =
+            `${pending.length} change${pending.length === 1 ? '' : 's'} marked in the note · +${add} −${del}. ` +
+            `Accept or reject each one there, or all at once:`;
+        buttons([
+            { cls: 'ai-edit-apply', label: '✓ Accept all', fn: () => live(() => resolveAllHunks(session, true)) },
+            { cls: 'ai-edit-deny',  label: '✕ Reject all', fn: () => live(() => resolveAllHunks(session, false)) },
+            { cls: 'ai-edit-undo',  label: '↓ Show',       fn: () => live(() => focusFirstHunk(session)) },
+        ]);
+    };
+
+    const handlers = {
+        onProgress: s => showReviewing(s),
+        onDone: s => {
+            summary.textContent = '';
+            const acc = s.hunks.filter(h => h.state === 'accepted').length;
+            const rej = s.hunks.filter(h => h.state === 'rejected').length;
+            if (!acc) { status('ai-edit-denied', '✕ Discarded'); return; }
+            const fin = s.cm.getValue();
+            status('ai-edit-applied', `✓ Applied ${acc}${rej ? ` · rejected ${rej}` : ''} — save with Ctrl+S`);
+            const undo = document.createElement('button');
+            undo.className = 'ai-edit-undo';
+            undo.textContent = '↶ Undo';
+            undo.onclick = () => {
+                const cm2 = window.leInstance;
+                if (!cm2?.getValue || currentFile !== s.path) { showToast('⚠ Open the note to undo'); return; }
+                if (cm2.getValue() !== fin && !confirm('The note changed after this edit. Revert to the version before it anyway?')) return;
+                setEditorText(cm2, s.base);
+                if (fileCache.has(currentFile)) fileCache.get(currentFile).raw = s.base;
+                status('ai-edit-denied', '↶ Reverted');
+            };
+            actions.appendChild(undo);
+        },
+        onEnd: reason => {
+            summary.textContent = '';
+            status('ai-edit-denied', reason === 'superseded' ? 'Replaced by a newer proposal' : 'Closed');
+        },
     };
 
     container.appendChild(card);
+
+    if (!targetFilePath || targetFilePath === currentFile) {
+        setTimeout(begin, 0);
+    } else {
+        summary.textContent = 'This edit is for another note.';
+        buttons([{ cls: 'ai-edit-apply', label: '👁 Open & review', fn: begin }]);
+    }
 }
 
-// Parse assistant reply — split out leaf-edit blocks
-function renderAssistantContent(content, bubble, msgDiv, targetFilePath) {
-    const EDIT_RE = /```leaf-edit\r?\n([\s\S]*?)```/g;
-    let last = 0, m, hasEdit = false;
-    const parts = [];
+// ── Reply rendering ───────────────────────────────────────────
 
-    while ((m = EDIT_RE.exec(content)) !== null) {
-        const before = content.slice(last, m.index).trim();
-        if (before) parts.push({ t: 'text', v: before });
-        parts.push({ t: 'edit', v: m[1] });
-        last = m.index + m[0].length;
-        hasEdit = true;
+function visibleText(raw, truncated) {
+    let t = cleanReply(raw);
+    let note = '';
+    const m = t.match(/<leaf-(?:edit|patch)>|<leaf-create[\s>]|`{3,}leaf-edit/);
+    if (m) {
+        t = t.slice(0, m.index);
+        note = truncated ? '⚠ The edit was cut off, so nothing was proposed. Ask again.' : '⚠ Leaf could not read that edit, so nothing was proposed. Ask again.';
     }
-    const tail = content.slice(last).trim();
-    if (tail) parts.push({ t: 'text', v: tail });
+    t = t.replace(/<leaf-read>[\s\S]*?<\/leaf-read>/g, '').replace(/<leaf-read>[\s\S]*$/, '').trim();
+    if (!note && truncated) note = '⚠ The reply was cut off.';
+    if (!t && !note) note = '⚠ The model returned no text. Ask again.';
+    return note ? `${t}\n\n*${note}*`.trim() : t;
+}
 
-    if (!hasEdit) {
-        const rendered = typeof marked !== 'undefined'
-            ? marked.parse(content)
-            : escapeHtml(content).replace(/\n/g, '<br>');
-        bubble.innerHTML = rendered;
-        bubble.querySelectorAll('pre code').forEach(b => hljs?.highlightElement(b));
-    } else {
-        bubble.remove();
-        for (const p of parts) {
-            if (p.t === 'text') {
-                const d = document.createElement('div');
-                d.className = 'ai-msg-bubble';
-                d.innerHTML = typeof marked !== 'undefined'
-                    ? marked.parse(p.v)
-                    : escapeHtml(p.v).replace(/\n/g, '<br>');
-                d.querySelectorAll('pre code').forEach(b => hljs?.highlightElement(b));
-                msgDiv.appendChild(d);
-            } else {
-                renderAiEditCard(p.v, msgDiv, targetFilePath);
-            }
+function appendTextBubble(msgDiv, md) {
+    const d = document.createElement('div');
+    d.className = 'ai-msg-bubble';
+    d.innerHTML = aiMd(md);
+    aiHighlight(d);
+    msgDiv.appendChild(d);
+}
+
+// ── New-note proposals ────────────────────────────────────────
+// <leaf-create path="dir/name.md">content</leaf-create> renders a card.
+// Nothing is written to the repo until the user presses "Create note".
+
+function normalizeNewPath(p) {
+    const parts = String(p || '').replace(/\\/g, '/').split('/').map(x => x.trim()).filter(Boolean);
+    if (!parts.length || parts.some(x => x === '.' || x === '..')) return null;
+    if (!/\.[A-Za-z0-9]{1,8}$/.test(parts[parts.length - 1])) parts[parts.length - 1] += '.md';
+    return parts.join('/');
+}
+
+function extractCreates(content) {
+    const creates = [];
+    const rest = content.replace(
+        /<leaf-create\s+path\s*=\s*["']([^"'\n]+)["']\s*>\r?\n?([\s\S]*?)<\/leaf-create>/g,
+        (_, p, body) => {
+            const path = normalizeNewPath(p);
+            if (path) creates.push({ path, content: body.replace(/\r/g, '').replace(/\n$/, '') });
+            return '';
+        }
+    );
+    return { creates, rest };
+}
+
+function renderCreateCard(item, container) {
+    const name  = item.path.split('/').pop();
+    const lines = item.content ? item.content.split('\n').length : 0;
+    const card  = document.createElement('div');
+    card.className = 'ai-edit-card';
+    card.innerHTML =
+        `<div class="ai-edit-card-header">` +
+          `<span class="ai-edit-card-icon">\u{1F4C4}</span>` +
+          `<span class="ai-edit-card-title"></span>` +
+        `</div>` +
+        `<div class="ai-edit-summary"></div>` +
+        `<div class="ai-edit-warn" hidden></div>` +
+        `<details class="ai-create-preview"><summary>Preview</summary><pre></pre></details>` +
+        `<div class="ai-edit-actions"></div>`;
+    card.querySelector('.ai-edit-card-title').textContent = 'New note \u00b7 ' + name;
+    card.querySelector('.ai-edit-summary').textContent = `${item.path} \u00b7 ${lines} line${lines === 1 ? '' : 's'}`;
+    const pre = card.querySelector('pre');
+    pre.textContent = item.content;
+    pre.style.cssText = 'max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:12px;margin:6px 0 0;opacity:.85';
+    const warn    = card.querySelector('.ai-edit-warn');
+    const actions = card.querySelector('.ai-edit-actions');
+
+    const buttons = list => {
+        actions.innerHTML = '';
+        list.forEach(b => {
+            const el = document.createElement('button');
+            el.className = b.cls;
+            el.textContent = b.label;
+            el.onclick = b.fn;
+            actions.appendChild(el);
+        });
+    };
+    const status = (cls, text) => {
+        actions.innerHTML = '';
+        const el = document.createElement('span');
+        el.className = cls;
+        el.textContent = text;
+        actions.appendChild(el);
+    };
+    const dismiss = () => { warn.hidden = true; status('ai-edit-denied', '\u2715 Dismissed'); };
+
+    function showInitial() {
+        buttons([
+            { cls: 'ai-edit-apply', label: '\u2713 Create note', fn: create },
+            { cls: 'ai-edit-deny',  label: '\u2715 Dismiss',     fn: dismiss },
+        ]);
+    }
+
+    async function create() {
+        warn.hidden = true;
+        const taken = getFileList().some(f => f.path.toLowerCase() === item.path.toLowerCase());
+        if (taken) {
+            warn.hidden = false;
+            warn.textContent = '\u26A0 A note with this path already exists.';
+            buttons([{ cls: 'ai-edit-deny', label: '\u2715 Dismiss', fn: dismiss }]);
+            return;
+        }
+        status('ai-edit-applied', 'Creating\u2026');
+        const ok = typeof createGitHubFile === 'function' ? await createGitHubFile(item.path, item.content) : false;
+        if (ok) {
+            status('ai-edit-applied', '\u2713 Created');
+        } else {
+            warn.hidden = false;
+            warn.textContent = '\u26A0 Could not create the note. Check the repository and token.';
+            showInitial();
         }
     }
+
+    container.appendChild(card);
+    showInitial();
+}
+
+function renderAssistantContent(content, bubble, msgDiv, targetFilePath, truncated) {
+    const { creates, rest } = extractCreates(content);
+    const parsed = parseAiEdit(rest);
+    if (!parsed) {
+        if (!creates.length) {
+            bubble.innerHTML = aiMd(visibleText(content, truncated));
+            aiHighlight(bubble);
+            return;
+        }
+        const leftover = /<leaf-(?:edit|patch|create)|`{3,}leaf-edit/.test(rest);
+        const text = (leftover || truncated)
+            ? visibleText(rest, truncated)
+            : cleanReply(rest).replace(/<leaf-read>[\s\S]*?<\/leaf-read>/g, '').trim();
+        if (text) { bubble.innerHTML = aiMd(text); aiHighlight(bubble); } else bubble.remove();
+        creates.forEach(c => renderCreateCard(c, msgDiv));
+        return;
+    }
+    bubble.remove();
+    const before = parsed.before.trim();
+    if (before) appendTextBubble(msgDiv, before);
+    renderAiEditCard(parsed, msgDiv, targetFilePath);
+    const tail = parsed.after.trim();
+    if (tail) appendTextBubble(msgDiv, tail);
+    creates.forEach(c => renderCreateCard(c, msgDiv));
 }
 
 // ── Message rendering ─────────────────────────────────────────
@@ -386,9 +1129,61 @@ function removeAiTyping() {
     document.getElementById('aiTypingIndicator')?.remove();
 }
 
+// Turns the typing indicator into the live assistant bubble in place — no flicker
+function takeAssistantBubble() {
+    let el = document.getElementById('aiTypingIndicator');
+    if (!el) {
+        el = document.createElement('div');
+        el.innerHTML = `<div class="ai-msg-avatar">✨</div><div class="ai-msg-bubble"></div>`;
+        document.getElementById('aiMessagesList').appendChild(el);
+    }
+    el.id = '';
+    el.className = 'ai-msg ai-msg-assistant';
+    const bubble = el.querySelector('.ai-msg-bubble');
+    bubble.className = 'ai-msg-bubble';
+    bubble.innerHTML = '';
+    return { msgEl: el, bubble, raw: '', raf: 0, done: false };
+}
+
+function streamingView(raw) {
+    let t = raw.replace(/<think>[\s\S]*?<\/think>\s*/g, '');
+    const open = t.indexOf('<think>');
+    if (open !== -1) t = t.slice(0, open);
+
+    let status = '';
+    const tag = t.search(/<leaf-(?:edit|patch|read|create)/);
+    if (tag !== -1) {
+        status = t.slice(tag).startsWith('<leaf-read') ? '🔎 Reading note…' : '✏️ Preparing edit…';
+        if (t.slice(tag).startsWith('<leaf-create')) status = '\u{1F4C4} Preparing note.';
+        t = t.slice(0, tag);
+    }
+    t = t.trim();
+    if (!t && !status) status = '💭 Thinking…';
+    return (t ? aiMd(t) : '') + (status ? `<div class="ai-stream-status">${status}</div>` : '');
+}
+
+function renderStreaming(live, raw) {
+    live.raw = raw;
+    if (live.done || live.raf) return;
+    live.raf = requestAnimationFrame(() => {
+        live.raf = 0;
+        if (live.done) return;
+        live.bubble.innerHTML = streamingView(live.raw);
+        const list = document.getElementById('aiMessagesList');
+        if (list) list.scrollTop = list.scrollHeight;
+    });
+}
+
+function stopLive(live) {
+    if (!live) return;
+    live.done = true;
+    if (live.raf) { cancelAnimationFrame(live.raf); live.raf = 0; }
+}
+
 // ── Clear conversation ────────────────────────────────────────
 
 function clearAiConversation() {
+    aiAbort?.abort();
     aiConversation      = [];
     aiExtraContextFiles = [];
     document.getElementById('aiMessagesList').innerHTML = '';
@@ -396,67 +1191,238 @@ function clearAiConversation() {
     if (!getAiKey()) showAiKeyBanner();
 }
 
-// ── Build system prompt ───────────────────────────────────────
+// ── Context for the model ─────────────────────────────────────
 
-function buildSystemPrompt(isEditRequest) {
+function getEditorFocus() {
+    const cm = window.leInstance;
+    if (!cm?.getCursor || (currentFile && isViewerFile(currentFile))) return null;
+    const cur = cm.getCursor();
+    return {
+        line:      cur.line + 1,
+        lineText:  cm.getLine(cur.line) || '',
+        selection: cm.somethingSelected() ? cm.getSelection() : '',
+    };
+}
+
+function buildSystemPrompt(noRead) {
     const ctx     = getAiFileContext();
-    const hasFile = !!ctx;
     const extras  = aiExtraContextFiles;
+    const focus   = getEditorFocus();
+    const files   = getFileList().map(f => f.path);
+    const today   = new Date().toLocaleDateString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    const readOnly = !!(currentFile && isViewerFile(currentFile));
+    const canEdit  = !!ctx && !readOnly;
+    const cut      = !!ctx && ctx.content.length > AI_CTX_LIMIT;
 
-    if (!hasFile && !extras.length) {
-        return 'You are an AI assistant in Leaf, a Markdown note editor. Be concise and helpful.';
+    let p =
+        `You are Leaf AI, a sharp and practical assistant inside Leaf, a Markdown note editor. Today is ${today}.\n\n` +
+        `How to answer:\n` +
+        `- Reply in the language of the user's latest message.\n` +
+        `- Be direct and concrete. Lead with the answer or the result, skip filler, never restate the question.\n` +
+        `- Ground everything in the user's real notes: refer to their actual items instead of generic advice.\n` +
+        `- If the user replies briefly ("yes", "да", "давай", "ok") to something you proposed, carry out your last proposal right away.\n` +
+        `- If a request is ambiguous, choose the most likely meaning and act. Ask one short question only when you are truly blocked.\n\n`;
+
+    if (ctx) {
+        p += `The user has open: "${ctx.name}"\n<file_content name="${ctx.name}">\n${ctx.content.slice(0, AI_CTX_LIMIT)}\n</file_content>\n`;
+        if (cut) p += `(The note is longer than ${AI_CTX_LIMIT} characters, only the beginning is shown.)\n`;
+        p += '\n';
     }
 
-    let prompt = `You are an AI assistant embedded in Leaf, a Markdown note editor.\n`;
-
-    if (hasFile) {
-        prompt += `The user is viewing: "${ctx.name}"\n\n`;
-        prompt += `<file_content name="${ctx.name}">\n${ctx.content.slice(0, 12000)}\n</file_content>\n\n`;
+    if (focus?.selection) {
+        p += `The user selected this text in the note (they may call it "this" or "the selection"):\n<selection>\n${focus.selection.slice(0, 4000)}\n</selection>\n\n`;
+    } else if (focus && focus.lineText.trim()) {
+        p += `The editor cursor is on line ${focus.line}: "${focus.lineText.slice(0, 200)}"\n\n`;
     }
 
     if (extras.length) {
-        prompt += `Additional files for context:\n`;
+        p += `Additional notes loaded into context:\n`;
         for (const ef of extras) {
-            prompt += `\n<file_content name="${ef.name}">\n${ef.content.slice(0, 6000)}\n</file_content>\n`;
+            p += `<file_content name="${ef.name}">\n${ef.content.slice(0, AI_EXTRA_LIMIT)}\n</file_content>\n`;
         }
-        prompt += '\n';
+        p += '\n';
     }
 
-    if (isEditRequest && hasFile) {
-        prompt +=
-            `The user wants to EDIT the file "${ctx.name}". ` +
-            `Output EXACTLY two things and nothing else:\n` +
-            `1. One sentence describing what you changed (plain text, no markdown).\n` +
-            `2. The COMPLETE new file content inside a leaf-edit block:\n` +
-            `\`\`\`leaf-edit\n` +
-            `<full new file content here>\n` +
-            `\`\`\`\n` +
-            `IMPORTANT: Do NOT add any other text. Do NOT wrap code in extra fences.`;
-    } else {
-        prompt +=
-            `Help the user with questions about their notes. Be concise.\n` +
-            `If asked to EDIT or MODIFY a file, output the full new content inside a leaf-edit block:\n` +
-            `\`\`\`leaf-edit\n<complete new file content>\n\`\`\``;
+    if (files.length) {
+        p += `Notes in the workspace (${files.length}):\n${files.slice(0, 250).join('\n')}${files.length > 250 ? '\n…' : ''}\n\n`;
     }
 
-    return prompt;
+    p += `Tools. Write a tag exactly as shown, never inside a code fence.\n`;
+
+    if (canEdit) {
+        p +=
+            `1. Edit the open note. Do it only when the user asks for a change or confirms your proposal; questions get plain answers. ` +
+            `Write one short sentence about what you change, then:\n` +
+            `<leaf-patch>\n` +
+            `<<<<<<< SEARCH\n` +
+            `exact text that is currently in the note\n` +
+            `=======\n` +
+            `replacement text\n` +
+            `>>>>>>> REPLACE\n` +
+            `</leaf-patch>\n` +
+            `Patch rules: SEARCH must be copied character for character from the note and be unique (add a neighbouring line if needed). ` +
+            `Use several blocks for several places. To insert, SEARCH an anchor line and REPLACE it with the anchor plus the new text. ` +
+            `To delete, leave the replacement empty. Never touch text the user did not ask about. ` +
+            `Match the note's existing language, tone and formatting (checkbox syntax, heading level, bullets).\n` +
+            (cut
+                ? `The open note is cut off above, so use patches only, never <leaf-edit>.\n`
+                : `Use <leaf-edit>the complete new note</leaf-edit> only when most of the note changes (rewrite, restructure, translate); copy any code fences inside the note unchanged.\n`);
+        if (!ctx.content.trim()) p += `The open note is empty: write its content with <leaf-edit>the complete note</leaf-edit>, not <leaf-patch>.\n`;
+    } else if (readOnly) {
+        p += `The open file is read-only (PDF or presentation), so do not output edit tags.\n`;
+    }
+
+    let toolNo = canEdit ? 1 : 0;
+    p +=
+        `${++toolNo}. Create a NEW note. Use it when the user asks to create, make or add a note or file, or confirms your proposal. ` +
+        `Write one short sentence, then:\n` +
+        `<leaf-create path="Folder/Subfolder/name.md">\n` +
+        `full content of the new note\n` +
+        `</leaf-create>\n` +
+        `Rules: the path is relative to the workspace root, uses "/" separators and ends in .md. Pick the folder and file name that match how the notes list is already organised ` +
+        `(a daily note goes next to the other daily notes and follows their naming). Never reuse a path that is already in the notes list. ` +
+        `Never use <leaf-patch> or <leaf-edit> to make a new file: they only change the open note. ` +
+        `The user confirms creation with a button, so say the note is prepared, not that it already exists. ` +
+        `You may write several <leaf-create> tags in one reply. If the new note should carry over items from another note, copy them into its content.\n`;
+    if (files.length && !noRead) {
+        p += `${++toolNo}. Read other notes: reply with only <leaf-read>path</leaf-read> tags, one tag per note, several in one reply if you need several, using paths from the list above. Their content is then added to your context. Never ask the user to load files and never say you cannot open them: use this tool.\n`;
+    }
+
+    return p;
 }
 
-// ── Detect edit intent ────────────────────────────────────────
+function compactForHistory(text) {
+    return text
+        .replace(/<leaf-create\s+path\s*=\s*["']([^"'\n]*)["']\s*>[\s\S]*?<\/leaf-create>/g, '<leaf-create path="$1">[note content omitted]</leaf-create>')
+        .replace(/<leaf-edit>[\s\S]*<\/leaf-edit>/, '<leaf-edit>[full note omitted]</leaf-edit>')
+        .replace(/`{3,}leaf-edit[ \t]*\r?\n[\s\S]*$/, '[full note omitted]');
+}
 
-function isEditIntent(msg) {
-    return !!getAiFileContext() && AI_EDIT_RE.test(msg);
+function historyForModel() {
+    const h = aiConversation.slice(-AI_HISTORY_LIMIT);
+    while (h.length && h[0].role !== 'user') h.shift();
+    return h.map(m => ({ role: m.role, content: m.content }));
+}
+
+function extractReadPaths(text) {
+    return [...text.matchAll(/<leaf-read>\s*([^<\n]+?)\s*<\/leaf-read>/g)].map(m => m[1]);
+}
+
+function resolveNotePath(p) {
+    const files = getFileList();
+    const q = p.replace(/^\/+/, '').toLowerCase();
+    const exact = files.find(f => f.path.toLowerCase() === q) || files.find(f => f.name.toLowerCase() === q);
+    if (exact) return exact.path;
+    const part = files.filter(f => f.path.toLowerCase().includes(q));
+    return part.length === 1 ? part[0].path : null;
+}
+
+// ── File picker ranking ───────────────────────────────────────
+
+function isSubsequence(q, s) {
+    let i = 0;
+    for (let j = 0; j < s.length && i < q.length; j++) if (s[j] === q[i]) i++;
+    return i === q.length;
+}
+
+function rankFiles(files, query) {
+    const q = (query || '').toLowerCase().trim();
+    if (!q) return files;
+    const scored = [];
+    for (const f of files) {
+        const n = f.name.toLowerCase(), p = f.path.toLowerCase();
+        let s = -1;
+        if (n === q) s = 100;
+        else if (n.startsWith(q)) s = 80;
+        else if (n.includes(q)) s = 60;
+        else if (p.includes(q)) s = 40;
+        else if (isSubsequence(q, n)) s = 20;
+        if (s >= 0) scored.push({ f, s: s - n.length / 100 });
+    }
+    return scored.sort((a, b) => b.s - a.s).map(x => x.f);
+}
+
+// ── Conversation turn ─────────────────────────────────────────
+
+async function runAiTurn(turn, signal) {
+    const startLen = aiConversation.length;
+    for (let step = 0; ; step++) {
+        const messages = [{ role: 'system', content: buildSystemPrompt(step >= AI_MAX_READ_STEPS) }, ...historyForModel()];
+        let res;
+        try {
+            res = await aiRequest({
+                messages, signal, maxTokens: AI_MAX_TOKENS,
+                onDelta: raw => {
+                    turn.live = turn.live || takeAssistantBubble();
+                    renderStreaming(turn.live, raw);
+                },
+            });
+        } catch (e) {
+            if (e.name === 'AbortError' && turn.live?.raw?.trim()) {
+                const text = cleanReply(turn.live.raw);
+                aiConversation.push({ role: 'assistant', content: compactForHistory(text) });
+                return { text, truncated: true };
+            }
+            aiConversation.length = startLen - 1;
+            throw e;
+        }
+
+        const text   = cleanReply(res.text);
+        const wanted = step < AI_MAX_READ_STEPS ? extractReadPaths(text) : [];
+
+        if (wanted.length) {
+            aiConversation.push({ role: 'assistant', content: text });
+            turn.live = turn.live || takeAssistantBubble();
+            if (turn.live.raf) { cancelAnimationFrame(turn.live.raf); turn.live.raf = 0; }
+            turn.live.raw = '';
+            const ok = [], bad = [];
+            for (const w of wanted.slice(0, 10)) {
+                const path = resolveNotePath(w);
+                turn.live.bubble.innerHTML =
+                    `<div class="ai-stream-status">🔎 Reading ${escapeHtml(path ? path.split('/').pop() : w)}…</div>`;
+                if (path) await loadFileForContext(path);
+                if (path && aiExtraContextFiles.some(f => f.path === path)) ok.push(path);
+                else bad.push(w);
+            }
+            aiConversation.push({
+                role: 'user',
+                content:
+                    '[Leaf] ' +
+                    (ok.length  ? `Now in your context: ${ok.join(', ')}. ` : '') +
+                    (bad.length ? `Could not read: ${bad.join(', ')} (use only paths from the notes list). ` : '') +
+                    `Continue with the user's request.`,
+            });
+            continue;
+        }
+
+        aiConversation.push({ role: 'assistant', content: compactForHistory(text) });
+        return { text, truncated: res.finish === 'length' || res.finish === 'error' };
+    }
+}
+
+function finalizeAiReply(turn, out, targetFilePath) {
+    stopLive(turn.live);
+    const live = turn.live || takeAssistantBubble();
+    live.bubble.innerHTML = '';
+    renderAssistantContent(out.text, live.bubble, live.msgEl, targetFilePath, out.truncated);
+    const list = document.getElementById('aiMessagesList');
+    if (list) list.scrollTop = list.scrollHeight;
 }
 
 // ── Send message ──────────────────────────────────────────────
 
-async function sendAiMessage() {
-    const ta  = document.getElementById('aiTextarea');
+async function sendAiMessage(ev) {
+    const ta = document.getElementById('aiTextarea');
+
+    if (aiBusy) {
+        if (ev && ev.type === 'click') aiAbort?.abort();
+        return;
+    }
+
     const msg = ta.value.trim();
     if (!msg) return;
 
-    const key = getAiKey();
-    if (!key) { showAiKeyBanner(); return; }
+    if (!getAiKey()) { showAiKeyBanner(); return; }
 
     ta.value = '';
     ta.style.height = 'auto';
@@ -464,77 +1430,26 @@ async function sendAiMessage() {
 
     appendAiMessage('user', msg);
 
-    // Capture which file is being edited AT THE TIME the message is sent
     const targetFilePath = currentFile;
+    aiConversation.push({ role: 'user', content: msg });
 
-    const editMode = isEditIntent(msg);
-    const system   = buildSystemPrompt(editMode);
-
-    const messages = editMode
-        ? [{ role: 'system', content: system }, { role: 'user', content: msg }]
-        : [{ role: 'system', content: system }, ...aiConversation, { role: 'user', content: msg }];
-
-    if (!editMode) aiConversation.push({ role: 'user', content: msg });
-
+    const turn = { live: null };
+    aiAbort = new AbortController();
+    setAiBusy(true);
     appendAiTyping();
-    const sendBtn = document.getElementById('aiSendBtn');
-    if (sendBtn) sendBtn.disabled = true;
 
     try {
-        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${key}`,
-                'HTTP-Referer': window.location.origin,
-                'X-Title': 'Leaf Notes',
-            },
-            body: JSON.stringify({
-                model: 'nvidia/nemotron-3-super-120b-a12b:free',
-                max_tokens: editMode ? 4000 : 2000,
-                messages,
-            }),
-        });
-
-        // Handle HTTP errors before touching the typing indicator
-        if (!res.ok) {
-            removeAiTyping();
-            if (sendBtn) sendBtn.disabled = false;
-            const err = await res.json().catch(() => ({}));
-            if (res.status === 401) {
-                localStorage.removeItem('leaf_openrouter_key');
-                showAiKeyBanner();
-                throw new Error('Invalid key — re-enter it above.');
-            }
-            throw new Error(err.error?.message || `HTTP ${res.status}`);
-        }
-
-        const data  = await res.json();
-        const reply = data.choices?.[0]?.message?.content || '(empty response)';
-
-        if (!editMode) aiConversation.push({ role: 'assistant', content: reply });
-
-        // ── FIX 1: Replace the typing indicator IN-PLACE — zero flicker ──────
-        const typingEl = document.getElementById('aiTypingIndicator');
-        if (typingEl) {
-            typingEl.id = '';
-            typingEl.className = 'ai-msg ai-msg-assistant';
-            const bubble = typingEl.querySelector('.ai-msg-bubble');
-            bubble.className = 'ai-msg-bubble';
-            bubble.innerHTML = '';
-            renderAssistantContent(reply, bubble, typingEl, targetFilePath);
-            const list = document.getElementById('aiMessagesList');
-            if (list) list.scrollTop = list.scrollHeight;
-        } else {
-            appendAiMessage('assistant', reply, targetFilePath);
-        }
-        if (sendBtn) sendBtn.disabled = false;
-
+        const out = await runAiTurn(turn, aiAbort.signal);
+        finalizeAiReply(turn, out, targetFilePath);
     } catch (err) {
+        stopLive(turn.live);
         removeAiTyping();
-        if (sendBtn) sendBtn.disabled = false;
-        appendAiMessage('error', err.message);
-        if (!editMode && aiConversation.at(-1)?.role === 'user') aiConversation.pop();
+        turn.live?.msgEl.remove();
+        if (err.name === 'AbortError') showToast('Stopped');
+        else appendAiMessage('error', err.message);
+    } finally {
+        setAiBusy(false);
+        aiAbort = null;
     }
 }
 
@@ -601,19 +1516,31 @@ function triggerInlineChat() {
     if (!cm) { openAiPanel(); return; }
 
     if (aiInlineWidget) {
+        aiInlineAbort?.abort();
         aiInlineWidget.clear();
         aiInlineWidget = null;
         cm.focus();
         return;
     }
 
-    const cursor     = cm.getCursor();
-    const lineNum    = cursor.line;
-    const selection  = cm.getSelection();
-    const lineText   = cm.getLine(lineNum) || '';
-    const hintText   = selection
-        ? selection.slice(0, 55) + (selection.length > 55 ? '…' : '')
-        : lineText.trim().slice(0, 55) || `line ${lineNum + 1}`;
+    const lineNum = cm.getCursor().line;
+    const hasSel  = cm.somethingSelected();
+    const from0   = hasSel ? cm.getCursor('from') : { line: lineNum, ch: 0 };
+    const to0     = hasSel ? cm.getCursor('to')   : { line: lineNum, ch: (cm.getLine(lineNum) || '').length };
+    const context = cm.getRange(from0, to0);
+
+    const lastBefore = Math.max(0, from0.line - 8);
+    const lastAfter  = Math.min(cm.lastLine(), to0.line + 8);
+    const ctxBefore  = cm.getRange({ line: lastBefore, ch: 0 }, from0).slice(-1000);
+    const ctxAfter   = cm.getRange(to0, { line: lastAfter, ch: (cm.getLine(lastAfter) || '').length }).slice(0, 1000);
+    const fileName   = currentFile ? currentFile.split('/').pop() : 'note';
+
+    const hintText = hasSel
+        ? context.slice(0, 55) + (context.length > 55 ? '…' : '')
+        : context.trim().slice(0, 55) || `line ${lineNum + 1}`;
+
+    const bmFrom = cm.setBookmark(from0, { insertLeft: true });
+    const bmTo   = cm.setBookmark(to0);
 
     const el = document.createElement('div');
     el.className = 'ai-inline-widget';
@@ -645,101 +1572,133 @@ function triggerInlineChat() {
     const sendEl   = el.querySelector('.ai-inline-send');
     const resultEl = el.querySelector('.ai-inline-result');
     const resultTx = el.querySelector('.ai-inline-result-text');
+    const acceptEl = el.querySelector('.ai-inline-accept');
+    resultTx.style.whiteSpace = 'pre-wrap';
 
     setTimeout(() => inputEl.focus(), 50);
 
     const closeWidget = () => {
+        aiInlineAbort?.abort();
+        bmFrom.clear();
+        bmTo.clear();
         aiInlineWidget?.clear();
         aiInlineWidget = null;
         cm.focus();
     };
 
     el.querySelector('.ai-inline-close').onclick = closeWidget;
-    inputEl.addEventListener('keydown', e => { if (e.key === 'Escape') closeWidget(); });
+    el.querySelector('.ai-inline-reject').onclick = closeWidget;
 
-    const ARROW_SVG = `<svg viewBox="0 0 16 16" fill="currentColor"><path d="M.5 1.163A1 1 0 0 1 1.97.28l12.868 6.837a1 1 0 0 1 0 1.766L1.969 15.72A1 1 0 0 1 .5 14.836V10.33a1 1 0 0 1 .816-.983L8.5 8 1.316 6.653A1 1 0 0 1 .5 5.67V1.163Z"/></svg>`;
+    const ARROW_SVG = sendEl.innerHTML;
+    let finalText = null;
+    let rafPending = false;
+
+    const accept = () => {
+        if (finalText == null) return;
+        const a = bmFrom.find(), b = bmTo.find();
+        if (a && b) cm.replaceRange(finalText, a, b);
+        closeWidget();
+    };
+    acceptEl.onclick = accept;
+
+    const finish = text => {
+        let out = text.trim();
+        if (/^```/.test(out) && /```$/.test(out) && !/^```/.test(context.trim())) {
+            out = out.replace(/^```[^\n]*\n?/, '').replace(/\n?```$/, '');
+        }
+        if (context.trim()) {
+            const lead  = context.match(/^\s*/)[0];
+            const trail = context.match(/\s*$/)[0];
+            out = lead + out.replace(/^\s+/, '').replace(/\s+$/, '') + trail;
+        }
+        return out;
+    };
 
     const doSend = async () => {
         const prompt = inputEl.value.trim();
         if (!prompt) return;
 
-        const key = getAiKey();
-        if (!key) { openAiPanel(); showAiKeyBanner(); closeWidget(); return; }
+        if (!getAiKey()) { openAiPanel(); showAiKeyBanner(); closeWidget(); return; }
 
-        sendEl.disabled  = true;
-        inputEl.disabled = true;
-        sendEl.innerHTML = '<div class="ai-inline-spinner"></div>';
+        aiInlineAbort?.abort();
+        aiInlineAbort = new AbortController();
+        const signal = aiInlineAbort.signal;
 
-        const context = selection || lineText;
+        finalText = null;
+        acceptEl.disabled = true;
+        sendEl.disabled   = true;
+        inputEl.disabled  = true;
+        sendEl.innerHTML  = '<div class="ai-inline-spinner"></div>';
+
+        const messages = [
+            {
+                role: 'system',
+                content:
+                    `You are an inline writing assistant inside a Markdown note editor (file: ${fileName}). ` +
+                    `You receive TEXT to transform, an INSTRUCTION and the surrounding note for context. ` +
+                    `Output ONLY the final replacement for TEXT: no preface, no explanation, no quotes around it, ` +
+                    `no code fences unless TEXT itself is code. ` +
+                    `Keep the language of TEXT unless told to translate. Keep Markdown structure (lists, checkboxes, headings, links, indentation) ` +
+                    `and change only what the instruction requires. ` +
+                    `If the instruction asks to continue or add something, return TEXT followed by the addition.`,
+            },
+            {
+                role: 'user',
+                content:
+                    `<before>\n${ctxBefore}\n</before>\n` +
+                    `<text>\n${context}\n</text>\n` +
+                    `<after>\n${ctxAfter}\n</after>\n\n` +
+                    `Instruction: ${prompt}`,
+            },
+        ];
+
+        const showPartial = raw => {
+            const visible = cleanReply(raw);
+            if (!visible) return;
+            resultTx.textContent = visible;
+            resultEl.classList.remove('hidden');
+            if (!rafPending) {
+                rafPending = true;
+                requestAnimationFrame(() => { rafPending = false; aiInlineWidget?.changed(); });
+            }
+        };
 
         try {
-            const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${key}`,
-                    'HTTP-Referer': window.location.origin,
-                    'X-Title': 'Leaf Notes',
-                },
-                body: JSON.stringify({
-                    model: 'nvidia/nemotron-3-super-120b-a12b:free',
-                    max_tokens: 800,
-                    messages: [
-                        {
-                            role: 'system',
-                            content:
-                                'You are a writing assistant in a Markdown editor. ' +
-                                'The user gives you text and an instruction. ' +
-                                'Reply ONLY with the rewritten text. No explanations, no code fences.',
-                        },
-                        { role: 'user', content: `Text:\n${context}\n\nInstruction: ${prompt}` },
-                    ],
-                }),
-            });
-
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err.error?.message || `HTTP ${res.status}`);
-            }
-
-            const data   = await res.json();
-            const result = (data.choices?.[0]?.message?.content || '').trim();
-
-            sendEl.disabled  = false;
-            inputEl.disabled = false;
-            sendEl.innerHTML = ARROW_SVG;
-
-            resultTx.textContent = result;
+            const out = await aiRequest({ messages, maxTokens: AI_INLINE_TOKENS, signal, onDelta: showPartial });
+            finalText = finish(cleanReply(out.text));
+            resultTx.textContent = finalText.trim();
             resultEl.classList.remove('hidden');
+            acceptEl.disabled = false;
             aiInlineWidget?.changed();
-
-            el.querySelector('.ai-inline-accept').onclick = () => {
-                if (selection) {
-                    cm.replaceSelection(result);
-                } else {
-                    const ln = cm.getLine(lineNum);
-                    cm.replaceRange(result, { line: lineNum, ch: 0 }, { line: lineNum, ch: ln.length });
-                }
-                closeWidget();
-            };
-            el.querySelector('.ai-inline-reject').onclick = closeWidget;
-
+            acceptEl.focus();
         } catch (err) {
-            sendEl.disabled  = false;
-            inputEl.disabled = false;
-            sendEl.innerHTML = ARROW_SVG;
+            if (err.name === 'AbortError') return;
             inputEl.value       = '';
             inputEl.placeholder = '⚠ ' + err.message;
+            resultEl.classList.add('hidden');
+            aiInlineWidget?.changed();
+        } finally {
+            if (aiInlineWidget) {
+                sendEl.disabled  = false;
+                inputEl.disabled = false;
+                sendEl.innerHTML = ARROW_SVG;
+            }
         }
     };
 
     sendEl.onclick = doSend;
-    inputEl.addEventListener('keydown', e => { if (e.key === 'Enter') doSend(); });
+    inputEl.addEventListener('keydown', e => {
+        if (e.key === 'Escape') closeWidget();
+        else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && finalText != null) accept();
+        else if (e.key === 'Enter') doSend();
+    });
+    acceptEl.addEventListener('keydown', e => { if (e.key === 'Escape') closeWidget(); });
 }
 
 // ── Init ──────────────────────────────────────────────────────
 
 function initAiChat() {
+    injectAiStyles();
     document.getElementById('aiPanelToggle').addEventListener('click', toggleAiPanel);
     document.getElementById('aiClearBtn').addEventListener('click', clearAiConversation);
     document.getElementById('aiSendBtn').addEventListener('click', sendAiMessage);

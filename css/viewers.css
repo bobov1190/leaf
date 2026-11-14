@@ -1,0 +1,295 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   VIEWERS.CSS — Styles for PDF and PPTX binary file viewers
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Shared viewer chrome ───────────────────────────────────────────────── */
+
+.viewer-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 60px 20px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.viewer-error {
+    margin: 40px auto;
+    max-width: 460px;
+    padding: 18px 20px;
+    background: rgba(239, 68, 68, 0.08);
+    border: 1px solid rgba(239, 68, 68, 0.25);
+    border-radius: 10px;
+    color: #f87171;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: center;
+}
+
+.viewer-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 18px;
+    background: var(--surface-1, #1e1f24);
+    border-bottom: 1px solid var(--border, rgba(255,255,255,0.06));
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.viewer-toolbar-icon {
+    font-size: 15px;
+    line-height: 1;
+}
+
+.viewer-toolbar-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 500;
+    letter-spacing: .02em;
+}
+
+.viewer-ai-badge {
+    margin-left: auto;
+    font-size: 11px;
+    padding: 3px 9px;
+    background: rgba(124, 106, 247, 0.12);
+    color: rgba(124, 106, 247, 0.9);
+    border: 1px solid rgba(124, 106, 247, 0.2);
+    border-radius: 20px;
+    white-space: nowrap;
+    cursor: default;
+}
+
+/* ── PDF Viewer ─────────────────────────────────────────────────────────── */
+
+.pdf-viewer {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    background: var(--bg, #16171a);
+}
+
+.pdf-zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 6px;
+    background: var(--surface-2, rgba(255,255,255,0.04));
+    border: 1px solid var(--border, rgba(255,255,255,0.07));
+    border-radius: 7px;
+    padding: 3px 8px;
+}
+
+.pdf-zoom-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 3px;
+    border-radius: 4px;
+    transition: color 0.15s, background 0.15s;
+}
+
+.pdf-zoom-btn:hover {
+    color: var(--text);
+    background: var(--surface-2, rgba(255,255,255,0.06));
+}
+
+.pdf-zoom-val {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    min-width: 38px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.pdf-pages {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    padding: 24px 20px 40px;
+}
+
+.pdf-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 900px;
+}
+
+.pdf-page-num {
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: .04em;
+    margin-bottom: 8px;
+    opacity: 0.55;
+}
+
+.pdf-canvas {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 6px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.35);
+    background: #fff;  /* PDF pages are white */
+    min-height: 120px;  /* placeholder while loading */
+}
+
+/* ── PPTX Viewer ────────────────────────────────────────────────────────── */
+
+.pptx-viewer {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    background: var(--bg, #16171a);
+}
+
+.pptx-slides {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 20px 40px;
+    max-width: 820px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+.pptx-slide {
+    background: var(--surface-1, #1e1f24);
+    border: 1px solid var(--border, rgba(255,255,255,0.06));
+    border-radius: 10px;
+    overflow: hidden;
+    transition: border-color 0.15s;
+}
+
+.pptx-slide:hover {
+    border-color: rgba(124, 106, 247, 0.3);
+}
+
+.pptx-slide-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 16px 12px;
+    border-bottom: 1px solid var(--border, rgba(255,255,255,0.04));
+}
+
+.pptx-slide-badge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: rgba(124, 106, 247, 0.15);
+    color: rgba(124, 106, 247, 0.9);
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--font-mono, monospace);
+    margin-top: 1px;
+}
+
+.pptx-slide-title {
+    flex: 1;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.4;
+}
+
+.pptx-slide-title.pptx-empty {
+    color: var(--text-muted);
+    font-style: italic;
+    font-weight: 400;
+}
+
+.pptx-slide-body {
+    padding: 10px 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.pptx-body-line {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.55;
+    padding: 1px 0;
+    border-left: 2px solid rgba(255,255,255,0.06);
+    padding-left: 10px;
+}
+
+.pptx-body-line:first-child {
+    border-left-color: rgba(124, 106, 247, 0.25);
+    color: var(--text);
+    font-size: 13.5px;
+}
+
+/* Speaker notes (collapsible) */
+.pptx-notes {
+    border-top: 1px solid var(--border, rgba(255,255,255,0.04));
+    padding: 0;
+}
+
+.pptx-notes-label {
+    display: block;
+    padding: 8px 16px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    transition: color 0.15s;
+}
+
+.pptx-notes-label::-webkit-details-marker { display: none; }
+
+.pptx-notes-label:hover {
+    color: var(--text);
+}
+
+.pptx-notes-body {
+    padding: 0 16px 12px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    line-height: 1.6;
+    font-style: italic;
+    opacity: 0.7;
+}
+
+/* ── Image-only slides (slides that are PNG/JPG screenshots) ───────────── */
+
+.pptx-slide--img {
+    padding-bottom: 0;
+}
+
+.pptx-slide--img .pptx-slide-header {
+    padding-bottom: 8px;
+}
+
+.pptx-slide-img {
+    display: block;
+    width: 100%;
+    border-radius: 0 0 8px 8px;
+    border-top: 1px solid var(--border);
+    object-fit: contain;
+    background: #000;
+}
+
+/* ── Sidebar file tree: colored icons for PDF and PPTX ─────────────────── */
+
+.tree-icon-pdf {
+    color: #f87171;  /* red-ish */
+}
+
+.tree-icon-pptx {
+    color: #fb923c;  /* orange */
+}

@@ -33,7 +33,11 @@ const BINARY_EXTS = new Set([
     'zip','tar','gz','7z','pdf',
     'mp3','mp4','mov','avi','wav',
     'exe','dll','so','bin','lock',
+    'pptx','ppt','docx','doc','xlsx','xls',
 ]);
+
+/** Extensions handled by the binary viewer (PDF + PPTX) */
+const VIEWER_EXTS = new Set(['pdf', 'pptx', 'ppt']);
 
 /** Maps file extension → highlight.js language id */
 const CODE_LANG_MAP = {
@@ -53,17 +57,39 @@ const CODE_LANG_MAP = {
 // FILE TYPE HELPERS
 // ═══════════════════════════════════════════════════════════════════════════════
 
+/**
+ * Returns the "real" extension of a file, ignoring trailing .part suffix.
+ * e.g. "file.pptx.part" → "pptx", "file.pdf" → "pdf"
+ */
+function getRealExt(path) {
+    if (!path) return '';
+    // Strip .part before extracting the real extension
+    const cleaned = path.replace(/\.part$/i, '');
+    return cleaned.split('.').pop().toLowerCase();
+}
+
 function getFileLang(path) {
-    const ext = path.split('.').pop().toLowerCase();
-    return CODE_LANG_MAP[ext] || 'plaintext';
+    return CODE_LANG_MAP[getRealExt(path)] || 'plaintext';
 }
 
 function isMarkdown(path) {
-    const ext = path.split('.').pop().toLowerCase();
+    const ext = getRealExt(path);
     return ext === 'md' || ext === 'markdown';
 }
 
 function isTextFile(path) {
-    const ext = path.split('.').pop().toLowerCase();
-    return !BINARY_EXTS.has(ext);
+    return !BINARY_EXTS.has(getRealExt(path));
+}
+
+function isPDF(path) {
+    return getRealExt(path) === 'pdf';
+}
+
+function isPPTX(path) {
+    const ext = getRealExt(path);
+    return ext === 'pptx' || ext === 'ppt';
+}
+
+function isViewerFile(path) {
+    return VIEWER_EXTS.has(getRealExt(path));
 }

@@ -89,6 +89,12 @@
   overflow-x: auto;
 }
 
+/* ── Upload button ────────────────────────────────────────────────────────── */
+#uploadBtn.uploading svg {
+    animation: spin .8s linear infinite;
+    opacity: .6;
+}
+
 /* ── Toast ────────────────────────────────────────── */
 .toast {
   position: fixed;
@@ -627,3 +633,90 @@
 }
 .sg-shortcuts-row span { margin-right: 10px; }
 .sg-shortcuts-row span:last-child { margin-right: 0; }
+
+
+/* ── Context Menu ─────────────────────────────────────────────────────────── */
+
+.ctx-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 192px;
+  background: var(--bg2);
+  border: 1px solid var(--border-med);
+  border-radius: var(--r-lg);
+  box-shadow: 0 10px 36px rgba(0,0,0,.65), 0 2px 8px rgba(0,0,0,.4);
+  padding: 4px;
+  user-select: none;
+  animation: ctxFadeIn .12s ease;
+}
+
+@keyframes ctxFadeIn {
+  from { opacity: 0; transform: scale(.96) translateY(-4px); }
+  to   { opacity: 1; transform: scale(1)   translateY(0); }
+}
+
+.ctx-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  font-family: inherit;
+  text-align: left;
+  border-radius: var(--r);
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+
+.ctx-item:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.ctx-item.ctx-danger {
+  color: var(--red);
+}
+
+.ctx-item.ctx-danger:hover {
+  background: rgba(224,88,112,.1);
+  color: var(--red);
+}
+
+.ctx-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ctx-item:hover .ctx-icon {
+  color: var(--text-dim);
+}
+
+.ctx-item.ctx-danger .ctx-icon,
+.ctx-item.ctx-danger:hover .ctx-icon {
+  color: var(--red);
+}
+
+.ctx-icon svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ctx-sep {
+  height: 1px;
+  background: var(--border-faint);
+  margin: 3px 4px;
+}
