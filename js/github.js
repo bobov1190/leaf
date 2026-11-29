@@ -112,7 +112,7 @@ async function loadRepository() {
 
     try {
         const res = await fetch(
-            `${api}/git/trees/main?recursive=1&_=${Date.now()}`,
+            `${api}/git/trees/HEAD?recursive=1&_=${Date.now()}`,
             { headers: authHeaders() }
         );
 
@@ -357,48 +357,13 @@ async function moveFileGitHub(srcPath, destPath) {
     showToast('Moving...');
 
     try {
-        // 1. Read current content + SHA
-        const cached = fileCache.get(srcPath);
-        let raw = cached?.raw;
-        let sha = cached?.sha;
-
-        if (!raw) {
-            const res  = await fetch(`${api}/contents/${srcPath}?_=${Date.now()}`, { headers: authHeaders() });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            raw = decodeBase64UTF8(data.content);
-            sha = data.sha;
-        }
-
-        // 2. Create at new path
-        const createRes = await fetch(`${api}/contents/${destPath}`, {
-            method: 'PUT',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `Move ${srcPath.split('/').pop()} → ${destPath}`,
-                content: encodeBase64UTF8(raw),
-            }),
+        // 1-3. Move on GitHub as raw bytes. Never decode to text: that corrupts PDF/PPTX.
+        const moved = await window.LeafSync.client.repo(getActiveRepo()).moveFile({
+            from: srcPath,
+            to: destPath,
+            message: `Move ${srcPath.split('/').pop()} → ${destPath}`,
         });
-        if (!createRes.ok) {
-            const e = await createRes.json();
-            throw new Error(e.message || `Create failed: ${createRes.status}`);
-        }
-        const createData = await createRes.json();
-        const newSha = createData.content.sha;
-
-        // 3. Delete old path
-        const deleteRes = await fetch(`${api}/contents/${srcPath}`, {
-            method: 'DELETE',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `Remove ${srcPath.split('/').pop()} (moved)`,
-                sha,
-            }),
-        });
-        if (!deleteRes.ok) {
-            const e = await deleteRes.json();
-            throw new Error(e.message || `Delete failed: ${deleteRes.status}`);
-        }
+        const newSha = moved.sha;
 
         // 4. Update local state
         const idx = fileStructure.findIndex(i => i.path === srcPath);

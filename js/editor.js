@@ -179,48 +179,13 @@ async function renameFile(oldPath, newFileName) {
     showToast('Renaming...');
 
     try {
-        // 1. Read current content + SHA
-        const cached = fileCache.get(oldPath);
-        let raw = cached?.raw;
-        let sha = cached?.sha || currentFileSha;
-
-        if (!raw) {
-            const res  = await fetch(`${api}/contents/${oldPath}?_=${Date.now()}`, { headers: authHeaders() });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            raw = decodeBase64UTF8(data.content);
-            sha = data.sha;
-        }
-
-        // 2. Create at new path
-        const createRes = await fetch(`${api}/contents/${newPath}`, {
-            method: 'PUT',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `Rename ${oldPath.split('/').pop()} → ${newFileName}`,
-                content: encodeBase64UTF8(raw),
-            }),
+        // 1-3. Rename on GitHub as raw bytes (never decode: PDF/PPTX would be corrupted)
+        const moved = await window.LeafSync.client.repo(getActiveRepo()).moveFile({
+            from: oldPath,
+            to: newPath,
+            message: `Rename ${oldPath.split('/').pop()} → ${newFileName}`,
         });
-        if (!createRes.ok) {
-            const e = await createRes.json();
-            throw new Error(e.message || `Create failed: ${createRes.status}`);
-        }
-        const createData = await createRes.json();
-        const newSha     = createData.content.sha;
-
-        // 3. Delete old path
-        const deleteRes = await fetch(`${api}/contents/${oldPath}`, {
-            method: 'DELETE',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `Remove ${oldPath.split('/').pop()} (renamed)`,
-                sha,
-            }),
-        });
-        if (!deleteRes.ok) {
-            const e = await deleteRes.json();
-            throw new Error(e.message || `Delete failed: ${deleteRes.status}`);
-        }
+        const newSha = moved.sha;
 
         // 4. Update local state
         const idx = fileStructure.findIndex(i => i.path === oldPath);

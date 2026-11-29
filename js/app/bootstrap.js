@@ -78,10 +78,6 @@ const searchHost = {
     listPaths: () => (window.fileStructure || []).filter(i => i.type === 'blob').map(i => i.path),
 
     async readLocal(path) {
-        try {
-            const cached = await window.IDBCache?.getCachedFile(path);
-            if (cached?.content) return cached.content;
-        } catch { /* fall through to memory cache */ }
         return legacyFileCache()?.get(path)?.raw ?? null;
     },
 

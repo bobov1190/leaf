@@ -7,7 +7,7 @@
 // On prod this is always false (SW caches everything for speed/offline)
 const DEV_MODE = false;
 
-const CACHE_NAME = 'leaf-v11';
+const CACHE_NAME = 'leaf-v12';
 
 // Local app files to pre-cache on install
 const PRECACHE = [
@@ -26,7 +26,6 @@ const PRECACHE = [
     '/css/viewers.css',
     // Core JS (always loaded)
     '/js/perf-utils.js',
-    '/js/idb-cache.js',
     '/js/module-loader.js',
     '/js/tree-virtualizer.js',
     '/js/firebase-config.js',
@@ -64,6 +63,7 @@ const PRECACHE = [
     '/js/modules/sync/index.js',
     '/js/modules/sync/client.js',
     '/js/modules/sync/codec.js',
+    '/js/modules/sync/drafts.js',
     '/js/modules/sync/idb-store.js',
     '/js/modules/sync/queue.js',
     '/js/modules/sync/view.js',

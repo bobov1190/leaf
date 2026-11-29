@@ -290,40 +290,13 @@ async function agentMoveFile(srcPath, destPath) {
     }
 
     try {
-        let raw = fileCache.get(srcPath)?.raw;
-        let sha = fileCache.get(srcPath)?.sha;
-        if (!raw) {
-            const r = await fetch(`${api}/contents/${_encodePath(srcPath)}?_=${Date.now()}`, { headers: authHeaders() });
-            if (!r.ok) return { error: `Source not found: ${srcPath}` };
-            const d = await r.json();
-            raw = decodeBase64UTF8(d.content);
-            sha = d.sha;
-        }
-
-        const createRes = await fetch(`${api}/contents/${_encodePath(destPath)}`, {
-            method: 'PUT',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `AI: Move ${srcPath.split('/').pop()} to ${destPath}`,
-                content: encodeBase64UTF8(raw)
-            })
+        // Move as raw bytes (never decode to text: PDF/PPTX would be corrupted)
+        const moved = await window.LeafSync.client.repo(getActiveRepo()).moveFile({
+            from: srcPath,
+            to: destPath,
+            message: `AI: Move ${srcPath.split('/').pop()} to ${destPath}`,
         });
-        if (!createRes.ok) {
-            const e = await createRes.json().catch(() => ({}));
-            return { error: e.message || `Create failed: ${createRes.status}` };
-        }
-        const cd     = await createRes.json();
-        const newSha = cd.content?.sha;
-
-        const delRes = await fetch(`${api}/contents/${_encodePath(srcPath)}`, {
-            method: 'DELETE',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: `AI: Remove ${srcPath} (moved)`, sha })
-        });
-        if (!delRes.ok) {
-            const e = await delRes.json().catch(() => ({}));
-            return { error: e.message || `Delete failed: ${delRes.status}` };
-        }
+        const newSha = moved.sha;
 
         const idx = fileStructure.findIndex(i => i.path === srcPath);
         if (idx !== -1) fileStructure[idx] = { path: destPath, type: 'blob', sha: newSha };
