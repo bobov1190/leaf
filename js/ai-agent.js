@@ -181,28 +181,18 @@ async function executeAgentTool(name, args) {
 // ── Tool implementations ──────────────────────────────────────────────────────
 
 async function agentCreateFile(path, content) {
-    const api = getGithubAPI();
-    if (!api) return { error: 'No active repository' };
+    if (!getGithubAPI()) return { error: 'No active repository' };
 
     if (fileStructure.find(i => i.path === path && i.type === 'blob')) {
         return { error: `File already exists: ${path}` };
     }
 
     try {
-        const res = await fetch(`${api}/contents/${_encodePath(path)}`, {
-            method: 'PUT',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `AI: Create ${path.split('/').pop()}`,
-                content: encodeBase64UTF8(content)
-            })
+        const { sha } = await _agentRepo().putFile({
+            path,
+            base64: encodeBase64UTF8(content),
+            message: `AI: Create ${path.split('/').pop()}`,
         });
-        if (!res.ok) {
-            const e = await res.json().catch(() => ({}));
-            return { error: e.message || `HTTP ${res.status}` };
-        }
-        const data = await res.json();
-        const sha  = data.content?.sha;
 
         fileStructure.push({ path, type: 'blob', sha });
         fileCache.set(path, {
@@ -228,38 +218,20 @@ async function agentCreateFolder(folderPath) {
 }
 
 async function agentDeleteFile(path) {
-    const api = getGithubAPI();
-    if (!api) return { error: 'No active repository' };
+    if (!getGithubAPI()) return { error: 'No active repository' };
+    const repoApi = _agentRepo();
 
-    let sha = fileCache.get(path)?.sha;
-    if (!sha) {
-        const entry = fileStructure.find(i => i.path === path);
-        sha = entry?.sha;
-    }
+    let sha = fileCache.get(path)?.sha || fileStructure.find(i => i.path === path)?.sha;
     if (!sha) {
         try {
-            const r = await fetch(`${api}/contents/${_encodePath(path)}`, { headers: authHeaders() });
-            if (!r.ok) return { error: `File not found: ${path}` };
-            const d = await r.json();
-            sha = d.sha;
+            sha = (await repoApi.getFile(path)).sha;
         } catch (err) {
-            return { error: err.message };
+            return { error: err.kind === 'notfound' ? `File not found: ${path}` : err.message };
         }
     }
 
     try {
-        const res = await fetch(`${api}/contents/${_encodePath(path)}`, {
-            method: 'DELETE',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `AI: Delete ${path.split('/').pop()}`,
-                sha
-            })
-        });
-        if (!res.ok) {
-            const e = await res.json().catch(() => ({}));
-            return { error: e.message || `HTTP ${res.status}` };
-        }
+        await repoApi.deleteFile({ path, sha, message: `AI: Delete ${path.split('/').pop()}` });
 
         const idx = fileStructure.findIndex(i => i.path === path);
         if (idx !== -1) fileStructure.splice(idx, 1);
@@ -335,55 +307,42 @@ async function agentReadFile(path) {
     const cached = fileCache.get(path);
     if (cached?.raw != null) return { success: true, path, content: cached.raw };
 
-    const api = getGithubAPI();
-    if (!api) return { error: 'No active repository' };
+    if (!getGithubAPI()) return { error: 'No active repository' };
 
     try {
-        const res = await fetch(`${api}/contents/${_encodePath(path)}?_=${Date.now()}`, { headers: authHeaders() });
-        if (!res.ok) return { error: `File not found: ${path}` };
-        const data    = await res.json();
-        const content = decodeBase64UTF8(data.content);
+        const { text, sha } = await _agentRepo().readText(path);
         fileCache.set(path, {
-            raw: content, html: null, sha: data.sha,
+            raw: text, html: null, sha,
             fileName: path.split('/').pop(),
             folderPath: path.split('/').slice(0, -1).join(' / ')
         });
-        return { success: true, path, content };
+        return { success: true, path, content: text };
     } catch (err) {
-        return { error: err.message };
+        return { error: err.kind === 'notfound' ? `File not found: ${path}` : err.message };
     }
 }
 
 async function agentUpdateFile(path, content) {
-    const api = getGithubAPI();
-    if (!api) return { error: 'No active repository' };
+    if (!getGithubAPI()) return { error: 'No active repository' };
+    const repoApi = _agentRepo();
 
     let sha = fileCache.get(path)?.sha;
     if (!sha) {
         try {
-            const r = await fetch(`${api}/contents/${_encodePath(path)}?_=${Date.now()}`, { headers: authHeaders() });
-            if (!r.ok) return agentCreateFile(path, content);
-            const d = await r.json();
-            sha = d.sha;
-        } catch (err) { return { error: err.message }; }
+            sha = (await repoApi.getFile(path)).sha;
+        } catch (err) {
+            if (err.kind === 'notfound') return agentCreateFile(path, content);
+            return { error: err.message };
+        }
     }
 
     try {
-        const res = await fetch(`${api}/contents/${_encodePath(path)}`, {
-            method: 'PUT',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `AI: Update ${path.split('/').pop()}`,
-                content: encodeBase64UTF8(content),
-                sha
-            })
+        const { sha: newSha } = await repoApi.putFile({
+            path,
+            base64: encodeBase64UTF8(content),
+            sha,
+            message: `AI: Update ${path.split('/').pop()}`,
         });
-        if (!res.ok) {
-            const e = await res.json().catch(() => ({}));
-            return { error: e.message || `HTTP ${res.status}` };
-        }
-        const data   = await res.json();
-        const newSha = data.content?.sha;
 
         const c = fileCache.get(path) || {};
         fileCache.set(path, { ...c, raw: content, sha: newSha });
@@ -421,8 +380,8 @@ function agentListFiles(folder) {
 
 // ── Private helpers ───────────────────────────────────────────────────────────
 
-function _encodePath(path) {
-    return path.split('/').map(encodeURIComponent).join('/');
+function _agentRepo() {
+    return window.LeafSync.client.repo(getActiveRepo());
 }
 
 function _ensureFolderEntries(filePath) {
