@@ -1,4 +1,4 @@
-import { encodePath, base64ToText, base64ToBytes } from './codec.js';
+import { encodePath, base64ToText, base64ToBytes, bytesToBase64 } from './codec.js';
 
 export class GitHubError extends Error {
     constructor(message, status, kind) {
@@ -88,6 +88,25 @@ export function createClient({ getToken, fetch: fetchFn = (...a) => fetch(...a) 
             return { sha: data.content.sha };
         }
 
+        // sha of an existing file, or null if it does not exist. Does not need the file body.
+        async function getSha(path) {
+            try {
+                const data = await request(name, 'GET', `/contents/${encodePath(path)}`);
+                if (Array.isArray(data)) throw new GitHubError(`${path} is a folder`, 0, 'http');
+                return data.sha || null;
+            } catch (err) {
+                if (err.kind === 'notfound') return null;
+                throw err;
+            }
+        }
+
+        // Upload raw bytes (Uint8Array). Overwrites an existing file using its current sha.
+        async function putBytes({ path, bytes, message }) {
+            const sha = await getSha(path);
+            const fallback = `${sha ? 'Update' : 'Upload'} ${path.split('/').pop()} via Leaf`;
+            return putFile({ path, base64: bytesToBase64(bytes), sha, message: message || fallback });
+        }
+
         async function deleteFile({ path, sha, message }) {
             await request(name, 'DELETE', `/contents/${encodePath(path)}`, { message, sha });
         }
@@ -99,7 +118,7 @@ export function createClient({ getToken, fetch: fetchFn = (...a) => fetch(...a) 
             return { sha: created.sha };
         }
 
-        return { getFile, readText, getBytes, listDir, putFile, deleteFile, moveFile };
+        return { getFile, readText, getBytes, listDir, getSha, putFile, putBytes, deleteFile, moveFile };
     }
 
     return { repo };

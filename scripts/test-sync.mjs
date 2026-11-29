@@ -353,6 +353,50 @@ test('an auth failure keeps records pending and stops the drain after the first 
     assert.equal(t.store.map.size, 2);
 });
 
+test('putBytes uploads a new binary file byte-for-byte, path with # ? % and spaces', async () => {
+    const gh = fakeGitHub();
+    const repo = createClient({ getToken: () => 'tok', fetch: gh.fetch }).repo('o/r');
+    const bytes = new Uint8Array(70000).map((_, i) => (i * 7) % 256);
+    const path = 'папка/my #1 100%?.pdf';
+    const res = await repo.putBytes({ path, bytes });
+    assert.ok(res.sha);
+    assert.deepEqual(new Uint8Array(gh.files.get(`o/r:${path}`).bytes), bytes);
+    const put = gh.log.find(c => c.method === 'PUT');
+    assert.equal(put.body.sha, undefined);
+    assert.equal(put.body.message, 'Upload my #1 100%?.pdf via Leaf');
+});
+
+test('putBytes overwrites an existing file using its current sha', async () => {
+    const gh = fakeGitHub();
+    const repo = createClient({ getToken: () => 'tok', fetch: gh.fetch }).repo('o/r');
+    const old = gh.seed('o/r', 'a.pptx', new Uint8Array([1, 2, 3]));
+    await repo.putBytes({ path: 'a.pptx', bytes: new Uint8Array([9, 8, 7]) });
+    const put = gh.log.find(c => c.method === 'PUT');
+    assert.equal(put.body.sha, old);
+    assert.equal(put.body.message, 'Update a.pptx via Leaf');
+    assert.deepEqual([...gh.files.get('o/r:a.pptx').bytes], [9, 8, 7]);
+});
+
+test('getSha: null for a missing file, sha for a big file without its body', async () => {
+    const gh = fakeGitHub();
+    const repo = createClient({ getToken: () => 'tok', fetch: gh.fetch }).repo('o/r');
+    assert.equal(await repo.getSha('nope.md'), null);
+    const big = gh.seed('o/r', 'big.bin', new Uint8Array(5000));
+    assert.equal(await repo.getSha('big.bin'), big);
+});
+
+test('putBytes reports 401 and 403 as auth errors with their status', async () => {
+    for (const status of [401, 403]) {
+        const gh = fakeGitHub();
+        const repo = createClient({ getToken: () => 'tok', fetch: gh.fetch }).repo('o/r');
+        gh.state.putStatus = status;
+        await assert.rejects(
+            () => repo.putBytes({ path: 'x.pdf', bytes: new Uint8Array([1]) }),
+            err => err.kind === 'auth' && err.status === status,
+        );
+    }
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
     try {

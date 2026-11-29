@@ -1,7 +1,8 @@
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // UPLOAD.JS — Upload files (PDF, PPTX, images, etc.) to the active GitHub repo
-// Depends on: state.js, github.js (getGithubAPI, authHeaders, getTokenLocally)
-//             firestore.js (getGithubToken), ui.js (showToast)
+// Depends on: state.js, github.js (getTokenLocally, getActiveRepo), ui.js (showToast)
+//             bootstrap.js (window.LeafSync.client)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 (function () {
@@ -9,95 +10,45 @@
     // GitHub Contents API hard limit for base64-encoded file uploads
     const MAX_UPLOAD_MB = 50;
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
-    /** ArrayBuffer → base64 (chunked to avoid stack overflow on large files) */
-    function bufferToBase64(buffer) {
-        const bytes = new Uint8Array(buffer);
-        let bin = '';
-        const CHUNK = 8192;
-        for (let i = 0; i < bytes.length; i += CHUNK) {
-            bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-        }
-        return btoa(bin);
-    }
-
-    /** Resolve the current GitHub token (localStorage → Firestore fallback) */
-    async function resolveToken() {
-        const local = localStorage.getItem('github_token');
-        if (local) return local;
-        if (typeof getGithubToken === 'function') return (await getGithubToken()) || '';
-        return '';
-    }
-
     // ── Core upload ───────────────────────────────────────────────────────────
 
     /**
      * Push one File to `repoPath` in the active GitHub repository.
-     * Overwrites silently if the file already exists (fetches SHA first).
+     * Overwrites silently if the file already exists (the client looks up its sha).
+     * Throws Error('NO_TOKEN') when the token is missing or rejected.
      */
     async function uploadFileToGitHub(file, repoPath) {
-        const api = getGithubAPI();
-        if (!api) throw new Error('No active repository selected.');
+        const repoName = typeof getActiveRepo === 'function' ? getActiveRepo() : null;
+        if (!repoName) throw new Error('No active repository selected.');
 
-        const token = await resolveToken();
-        if (!token) throw new Error('NO_TOKEN');
+        const bytes = new Uint8Array(await file.arrayBuffer());
 
-        const headers = {
-            'Accept': 'application/vnd.github.v3+json',
-            'Authorization': `Bearer ${token}`,
-        };
-
-        // Read existing SHA (needed to overwrite); 404 is fine — new file
-        let existingSha = null;
-        const checkRes = await fetch(`${api}/contents/${encodeURIComponent(repoPath).replace(/%2F/g, '/')}`, { headers });
-        if (checkRes.ok) {
-            existingSha = (await checkRes.json()).sha || null;
-        } else if (checkRes.status === 401) {
-            throw new Error('NO_TOKEN');
-        } else if (checkRes.status === 403) {
-            throw new Error('Access denied (403) — token is missing "repo" write permission.');
-        } else if (checkRes.status !== 404) {
-            throw new Error(`GitHub returned ${checkRes.status} while checking the file.`);
-        }
-
-        // Encode file content
-        const b64 = bufferToBase64(await file.arrayBuffer());
-
-        const body = {
-            message: existingSha ? `Update ${file.name} via Leaf` : `Upload ${file.name} via Leaf`,
-            content: b64,
-        };
-        if (existingSha) body.sha = existingSha;
-
-        const putRes = await fetch(`${api}/contents/${encodeURIComponent(repoPath).replace(/%2F/g, '/')}`, {
-            method:  'PUT',
-            headers: { ...headers, 'Content-Type': 'application/json' },
-            body:    JSON.stringify(body),
-        });
-
-        if (!putRes.ok) {
-            const err = await putRes.json().catch(() => ({}));
-            if (putRes.status === 401) throw new Error('NO_TOKEN');
-            if (putRes.status === 403) throw new Error('Access denied (403) — token is missing "repo" write permission.');
-            if (putRes.status === 422) throw new Error('GitHub rejected the file (422). It may be too large or the path is invalid.');
-            throw new Error(err.message || `Upload failed with status ${putRes.status}.`);
+        try {
+            await window.LeafSync.client.repo(repoName).putBytes({ path: repoPath, bytes });
+        } catch (err) {
+            if (err.kind === 'auth') {
+                if (err.status === 401) throw new Error('NO_TOKEN');
+                throw new Error('Access denied (403) — token is missing "repo" write permission.');
+            }
+            if (err.kind === 'rate') throw new Error('GitHub rate limit reached — try again in a few minutes.');
+            if (err.kind === 'network') throw new Error('Network error — check your connection.');
+            if (err.status === 422) throw new Error('GitHub rejected the file (422). It may be too large or the path is invalid.');
+            throw err;
         }
     }
 
     // ── Entry point ───────────────────────────────────────────────────────────
 
     async function pickAndUploadFiles() {
-        // 1. Pre-flight: token check
-        const token = await resolveToken();
-        if (!token) {
+        // 1. Pre-flight: token check (token lives in memory, restored at startup)
+        if (!getTokenLocally()) {
             showToast('Set a GitHub token first', 'error');
             if (typeof openTokenModal === 'function') openTokenModal();
             return;
         }
 
         // 2. Pre-flight: repo check
-        if (!getGithubAPI()) {
+        if (!getActiveRepo()) {
             showToast('No active repository selected', 'error');
             return;
         }
