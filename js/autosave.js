@@ -5,44 +5,14 @@
 // On GitHub save: draft is cleared.
 // ══════════════════════════════════════════════════════════════════
 
-const AS = (() => {
-    const PREFIX = 'notesld:draft:';
-
-    function key(path) {
-        return PREFIX + (path || '');
-    }
-
-    /** Save draft to localStorage */
-    function save(path, content) {
-        if (!path) return;
-        try {
-            localStorage.setItem(key(path), JSON.stringify({ content, ts: Date.now() }));
-        } catch (_) { /* storage full */ }
-    }
-
-    /** Load draft. Returns { content, ts } or null. */
-    function load(path) {
-        if (!path) return null;
-        try {
-            const raw = localStorage.getItem(key(path));
-            return raw ? JSON.parse(raw) : null;
-        } catch { return null; }
-    }
-
-    /** Delete draft for a path */
-    function clear(path) {
-        if (!path) return;
-        try { localStorage.removeItem(key(path)); } catch (_) {}
-    }
-
-    /** True if a draft exists AND its content differs from savedContent */
-    function hasPendingDraft(path, savedContent) {
-        const d = load(path);
-        return d !== null && d.content !== savedContent;
-    }
-
-    return { save, load, clear, hasPendingDraft };
-})();
+// Draft storage lives in js/modules/sync/drafts.js (per-vault keys); this is a thin bridge
+// for the legacy scripts that still call AS.*
+const AS = {
+    save: (p, c) => window.LeafSync?.drafts.save(p, c),
+    load: p => window.LeafSync?.drafts.load(p) ?? null,
+    clear: p => window.LeafSync?.drafts.clear(p),
+    hasPendingDraft: (p, c) => window.LeafSync?.drafts.hasPendingDraft(p, c) ?? false,
+};
 
 // ── Debounced auto-draft hook (called from live-editor on change) ──
 let _asDraftTimer = null;

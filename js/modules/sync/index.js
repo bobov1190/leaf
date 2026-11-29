@@ -1,4 +1,5 @@
 import { createClient } from './client.js';
+import { createDrafts } from './drafts.js';
 import { createIdbStore } from './idb-store.js';
 import { createQueue } from './queue.js';
 import { createView } from './view.js';
@@ -34,5 +35,11 @@ export function createSync(host) {
         },
     });
 
-    return { save: queue.save, drain: queue.drain, pendingCount: queue.pendingCount, client };
+    const drafts = createDrafts({
+        storage: host.localStorage,
+        getVaultId: () => host.getVault()?.id || null,
+        now: host.now,
+    });
+
+    return { save: queue.save, drain: queue.drain, pendingCount: queue.pendingCount, client, drafts };
 }

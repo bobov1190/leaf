@@ -123,6 +123,7 @@ const clearDraft = file => { if (typeof AS !== 'undefined') AS.clear(file); };
 const Sync = createSync({
     document,
     indexedDB: window.indexedDB,
+    localStorage: window.localStorage,
     fetch: (...args) => window.fetch(...args),
     now: () => Date.now(),
     getToken: () => g('getTokenLocally')?.() || '',
