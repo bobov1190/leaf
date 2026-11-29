@@ -6,8 +6,12 @@
 
 import { createPlanner } from '../modules/planner/index.js';
 import { createSearch } from '../modules/search/index.js';
+import { createPublish } from '../modules/publish/index.js';
 
 const g = name => window[name];
+
+// `fileCache` is a top-level `const` in state.js: visible by bare name, but not on window
+const legacyFileCache = () => { try { return fileCache; } catch { return null; } };
 
 function apiUrl(path) {
     const base = g('getGithubAPI')?.();
@@ -77,7 +81,7 @@ const searchHost = {
             const cached = await window.IDBCache?.getCachedFile(path);
             if (cached?.content) return cached.content;
         } catch { /* fall through to memory cache */ }
-        return window.fileCache?.get?.(path)?.raw ?? null;
+        return legacyFileCache()?.get(path)?.raw ?? null;
     },
 
     async fetchRaw(path) {
@@ -96,3 +100,16 @@ const searchHost = {
 const Search = createSearch(searchHost);
 window.LeafSearch = Search;   // the toolbar button in index.html calls LeafSearch.open()
 Search.init();
+
+
+// ── Publish ─────────────────────────────────────────────────────────────────
+const Publish = createPublish({
+    getToken: () => g('getTokenLocally')?.() || '',
+    getVault: () => window.currentActiveVault || null,
+    getCurrentFile: () => (typeof currentFile !== 'undefined' ? currentFile : null),   // top-level let in state.js
+    toast: (msg, type) => g('showToast')?.(msg, type),
+    openTokenModal: () => g('openTokenModal')?.(),
+});
+window.Publish = Publish;                       // inline onclick="Publish.…" in index.html
+window.updatePublishBtn = Publish.updateButton; // legacy: renderer.js calls this on file change
+Publish.updateButton();
