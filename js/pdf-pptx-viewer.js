@@ -54,19 +54,9 @@ async function displayPDF(arrayBuffer, container) {
         }
         const allExtractedText = pageTexts.join('\n\n');
 
-        // ── Step 2: build viewer shell ───────────────────────────────────────
+        // ── Step 2: build viewer shell (toolbar lives in the status bar) ────
         container.innerHTML = `
             <div class="pdf-viewer">
-                <div class="viewer-toolbar">
-                    <span class="viewer-toolbar-icon">📄</span>
-                    <span class="viewer-toolbar-label">${totalPages} page${totalPages !== 1 ? 's' : ''}</span>
-                    <div class="pdf-zoom-controls">
-                        <button class="pdf-zoom-btn" id="pdfZoomOut" title="Zoom out">−</button>
-                        <span  class="pdf-zoom-val" id="pdfZoomVal">130%</span>
-                        <button class="pdf-zoom-btn" id="pdfZoomIn"  title="Zoom in">+</button>
-                    </div>
-                    <div class="viewer-ai-badge" title="Text extracted for AI">🤖 AI ready</div>
-                </div>
                 <div class="pdf-pages" id="pdfPages"></div>
             </div>`;
 
@@ -123,18 +113,22 @@ async function displayPDF(arrayBuffer, container) {
 
         // ── Zoom controls ─────────────────────────────────────────────────────
         async function reRenderVisible(scale) {
-            container.querySelector('#pdfZoomVal').textContent = Math.round(scale * 100) + '%';
+            const zv = document.getElementById('pdfZoomVal');
+            if (zv) zv.textContent = Math.round(scale * 100) + '%';
             const canvases = container.querySelectorAll('.pdf-canvas[data-status="rendered"]');
             for (const c of canvases) {
                 await renderPage(parseInt(c.dataset.page), c, scale);
             }
         }
 
-        container.querySelector('#pdfZoomIn').onclick = async () => {
+        // Inject PDF info into status bar, then wire up zoom buttons
+        _injectPdfStatusBar(totalPages, currentScale);
+
+        document.getElementById('pdfZoomIn').onclick = async () => {
             currentScale = Math.min(currentScale + 0.2, 3.0);
             await reRenderVisible(currentScale);
         };
-        container.querySelector('#pdfZoomOut').onclick = async () => {
+        document.getElementById('pdfZoomOut').onclick = async () => {
             currentScale = Math.max(currentScale - 0.2, 0.5);
             await reRenderVisible(currentScale);
         };
@@ -418,13 +412,10 @@ async function displayPPTX(arrayBuffer, container) {
 
         container.innerHTML = `
             <div class="pptx-viewer">
-                <div class="viewer-toolbar">
-                    <span class="viewer-toolbar-icon">📊</span>
-                    <span class="viewer-toolbar-label">${slides.length} slide${slides.length !== 1 ? 's' : ''}</span>
-                    <div class="viewer-ai-badge" title="Text extracted for AI">🤖 AI ready</div>
-                </div>
                 <div class="pptx-slides">${slidesHtml}</div>
             </div>`;
+
+        _injectPptxStatusBar(slides.length);
 
         // Build extracted text for AI
         const extractedText = slides.map(s => {
@@ -456,4 +447,46 @@ async function extractPPTXText(arrayBuffer) {
         console.error('[Leaf] PPTX text extraction error:', e);
         return '';
     }
+}
+
+// ── Status-bar helpers for viewer mode ────────────────────────────────────────
+
+/**
+ * Injects viewer info (page/slide count + zoom + AI badge) into the status bar.
+ * Sets window._leafViewerMode = true so renderer.js can restore the bar on exit.
+ */
+function _injectViewerStatusBar(count, unit, extraHtml) {
+    window._leafViewerMode = true;
+
+    const linksText = document.getElementById('statusLinksText');
+    const wordsItem = document.getElementById('statusWords');
+    const statusSep = document.querySelector('#statusBar > .status-sep');
+    const statusMode = document.getElementById('statusMode');
+
+    if (linksText) linksText.textContent = `${count} ${unit}${count !== 1 ? 's' : ''}`;
+    if (wordsItem)  wordsItem.style.display = 'none';
+    if (statusSep)  statusSep.style.display = 'none';
+    if (statusMode) {
+        statusMode.classList.remove('editing');
+        statusMode.innerHTML = extraHtml || '';
+    }
+}
+
+function _injectPdfStatusBar(totalPages, initialScale) {
+    _injectViewerStatusBar(
+        totalPages, 'page',
+        `<div class="pdf-zoom-controls" style="margin-right:6px">` +
+            `<button class="pdf-zoom-btn" id="pdfZoomOut" title="Zoom out">−</button>` +
+            `<span class="pdf-zoom-val" id="pdfZoomVal">${Math.round(initialScale * 100)}%</span>` +
+            `<button class="pdf-zoom-btn" id="pdfZoomIn" title="Zoom in">+</button>` +
+        `</div>` +
+        `<span class="viewer-ai-badge">🤖 AI ready</span>`
+    );
+}
+
+function _injectPptxStatusBar(slideCount) {
+    _injectViewerStatusBar(
+        slideCount, 'slide',
+        `<span class="viewer-ai-badge">🤖 AI ready</span>`
+    );
 }

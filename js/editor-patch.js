@@ -7,6 +7,18 @@
 let _editorMode  = 'edit'; // kept for split-view compatibility
 let _editorDirty = false;
 
+// ── Build commit message from user-selected style ────────────────────────────
+function _buildCommitMessage(filename) {
+    const style = localStorage.getItem('leaf_commit_style') || 'update';
+    const time  = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    switch (style) {
+        case 'leaf':    return `Leaf: ${filename} — ${time}`;
+        case 'emoji':   return `✏️ ${filename}`;
+        case 'minimal': return filename;
+        default:        return `Update ${filename}`;
+    }
+}
+
 // ── Toolbar HTML (shown when user wants explicit toolbar) ─────────────────────
 function _buildToolbar() {
     return `<div class="editor-toolbar" id="editorToolbar">
@@ -37,7 +49,7 @@ function _buildToolbar() {
 
 // ── cancelEdit: revert CM5 content to last cached version ────────────────────
 function cancelEdit() {
-    isEditMode   = false;
+    setState('isEditMode', false);
     _editorDirty = false;
 
     const cached = currentFile ? fileCache.get(currentFile) : null;
@@ -84,7 +96,7 @@ async function saveFile() {
                 html = typeof buildCodeView === 'function' ? buildCodeView(newContent, currentFile) : `<pre>${newContent}</pre>`;
             }
             fileCache.set(currentFile, { fileName, folderPath, html, raw: newContent, sha: 'sandbox' });
-            isEditMode = false; _editorDirty = false;
+            setState('isEditMode', false); _editorDirty = false;
             if (typeof leMarkClean === 'function') leMarkClean();
             if (typeof renderTabBar === 'function') renderTabBar();
             showToast('Saved (Sandbox) ✓', 'success');
@@ -102,67 +114,52 @@ async function saveFile() {
         if (ta) newContent = ta.value; else return;
     }
 
-    const saveBtn = document.getElementById('saveBtn');
-    if (saveBtn) saveBtn.classList.add('ib-loading');
+    const saveBtn    = document.getElementById('saveBtn');
+    const fileName   = currentFile.split('/').pop();
+    const folderPath = currentFile.split('/').slice(0, -1).join(' / ');
 
-    try {
-        const api = getGithubAPI();
-        const res = await fetch(`${api}/contents/${currentFile}`, {
-            method: 'PUT',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `Update ${currentFile.split('/').pop()}`,
-                content: encodeBase64UTF8(newContent),
-                sha: currentFileSha
-            })
+    // ── Rebuild HTML for cache ─────────────────────────────────────────────
+    let html;
+    if (isMarkdown(currentFile)) {
+        const links  = [];
+        const linkRe = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
+        let m;
+        while ((m = linkRe.exec(newContent)) !== null) links.push(m[1].trim());
+        linkCache.set(currentFile, links);
+        const processed = newContent.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
+            const [lp, dt] = link.split('|');
+            return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt||lp).trim()}</a>`;
         });
-        if (!res.ok) {
-            const e = await res.json();
-            throw new Error(e.message || `HTTP ${res.status}`);
+        html = `<div class="markdown-content">${marked.parse(processed)}</div>`;
+    } else {
+        html = buildCodeView(newContent, currentFile);
+    }
+
+    // ── Update UI immediately — no network wait ────────────────────────────
+    fileCache.set(currentFile, { fileName, folderPath, html, raw: newContent, sha: currentFileSha });
+    setState('isEditMode', false);
+    _editorDirty = false;
+    if (typeof leMarkClean  === 'function') leMarkClean();
+    if (typeof renderTabBar === 'function') renderTabBar();
+    if (saveBtn) saveBtn.classList.remove('ib-loading');
+    updateStatusBar();
+
+    // ── Push through offline queue (IDB → GitHub when online) ─────────────
+    try {
+        const result = await OfflineQueue.save(
+            currentFile, newContent,
+            currentFileSha,
+            _buildCommitMessage(fileName)
+        );
+        if (result.status === 'synced' && result.sha) {
+            setState('currentFileSha', result.sha);
+            // Refresh cache SHA so next save has the right conflict key
+            const c = fileCache.get(currentFile);
+            if (c) c.sha = result.sha;
         }
-
-        const data       = await res.json();
-        const newSha     = data.content.sha;
-        const fileName   = currentFile.split('/').pop();
-        const folderPath = currentFile.split('/').slice(0, -1).join(' / ');
-
-        // Rebuild HTML for cache
-        let html;
-        if (isMarkdown(currentFile)) {
-            const links = [];
-            const linkRe = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
-            let m;
-            while ((m = linkRe.exec(newContent)) !== null) links.push(m[1].trim());
-            linkCache.set(currentFile, links);
-            const processed = newContent.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
-                const [lp, dt] = link.split('|');
-                return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt||lp).trim()}</a>`;
-            });
-            html = `<div class="markdown-content">${marked.parse(processed)}</div>`;
-        } else {
-            html = buildCodeView(newContent, currentFile);
-        }
-
-        fileCache.set(currentFile, { fileName, folderPath, html, raw: newContent, sha: newSha });
-        currentFileSha = newSha;
-        isEditMode     = false;
-        _editorDirty   = false;
-
-        // Mark CM5 clean
-        if (typeof leMarkClean === 'function') leMarkClean();
-
-        // Update tab bar (remove unsaved indicator)
-        if (typeof renderTabBar === 'function') renderTabBar();
-
-        showToast('Saved ✓', 'success');
-        if (typeof AS !== 'undefined') AS.clear(currentFile);
-        updateStatusBar();
-
     } catch (err) {
-        console.error(err);
-        showToast(`Ошибка: ${err.message}`, 'error');
-    } finally {
-        if (saveBtn) saveBtn.classList.remove('ib-loading');
+        console.error('[saveFile] OfflineQueue error:', err);
+        showToast(`Local save failed: ${err.message}`, 'error');
     }
 }
 

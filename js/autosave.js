@@ -49,6 +49,8 @@ let _asDraftTimer = null;
 
 function asDraftOnChange(path, getContentFn) {
     clearTimeout(_asDraftTimer);
+    // Respect the autosave toggle — default is ON
+    if (localStorage.getItem('leaf_autosave') === 'false') return;
     _asDraftTimer = setTimeout(() => {
         const content = getContentFn();
         if (content !== null) AS.save(path, content);

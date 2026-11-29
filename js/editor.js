@@ -12,7 +12,7 @@ function toggleEditMode() {
         return;
     }
 
-    isEditMode = true;
+    setState('isEditMode', true);
     const cached  = fileCache.get(currentFile);
     const content = cached?.raw || '';
 
@@ -40,7 +40,7 @@ function toggleEditMode() {
 }
 
 function cancelEdit() {
-    isEditMode = false;
+    setState('isEditMode', false);
     const c = fileCache.get(currentFile);
     if (c) displayContent(c.fileName, c.folderPath, c.html);
     setEditButtons(true);
@@ -59,61 +59,43 @@ async function saveFile() {
     const saveBtn    = document.getElementById('saveBtn');
     saveBtn.classList.add('loading');
 
-    try {
-        const api = getGithubAPI();
-        const res = await fetch(`${api}/contents/${currentFile}`, {
-            method: 'PUT',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `Update ${currentFile.split('/').pop()}`,
-                content: encodeBase64UTF8(newContent),
-                sha: currentFileSha,
-            }),
+    const fileName   = currentFile.split('/').pop();
+    const folderPath = currentFile.split('/').slice(0, -1).join(' / ');
+
+    // Re-render markdown/code for new content immediately (no network wait)
+    let html;
+    if (isMarkdown(currentFile)) {
+        const links  = [];
+        const linkRe = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
+        let m;
+        while ((m = linkRe.exec(newContent)) !== null) links.push(m[1].trim());
+        linkCache.set(currentFile, links);
+        const processed = newContent.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
+            const [lp, dt] = link.split('|');
+            return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt || lp).trim()}</a>`;
         });
+        html = `<div class="markdown-content">${marked.parse(processed)}</div>`;
+    } else {
+        html = buildCodeView(newContent, currentFile);
+    }
 
-        if (!res.ok) {
-            const e = await res.json();
-            throw new Error(e.message || `HTTP ${res.status}`);
+    // Update local state and UI immediately — no waiting for GitHub
+    fileCache.set(currentFile, { fileName, folderPath, html, raw: newContent, sha: currentFileSha });
+    setState('isEditMode', false);
+    displayContent(fileName, folderPath, html);
+    setEditButtons(true);
+    saveBtn.classList.remove('loading');
+
+    // Push through offline queue (writes to IDB, then GitHub when online)
+    try {
+        const result = await OfflineQueue.save(currentFile, newContent, currentFileSha);
+        if (result.status === 'synced') {
+            // SHA updated by OfflineQueue — keep state fresh
+            if (result.sha) setState('currentFileSha', result.sha);
         }
-
-        const data       = await res.json();
-        const newSha     = data.content.sha;
-        const fileName   = currentFile.split('/').pop();
-        const folderPath = currentFile.split('/').slice(0, -1).join(' / ');
-
-        // Re-render markdown (or code) for the new content
-        let html;
-        if (isMarkdown(currentFile)) {
-            const links  = [];
-            const linkRe = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
-            let m;
-            while ((m = linkRe.exec(newContent)) !== null) links.push(m[1].trim());
-            linkCache.set(currentFile, links);
-
-            const processed = newContent.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
-                const [lp, dt] = link.split('|');
-                return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt || lp).trim()}</a>`;
-            });
-            html = `<div class="markdown-content">${marked.parse(processed)}</div>`;
-        } else {
-            html = buildCodeView(newContent, currentFile);
-        }
-
-        fileCache.set(currentFile, { fileName, folderPath, html, raw: newContent, sha: newSha });
-        currentFileSha = newSha;
-        isEditMode     = false;
-        displayContent(fileName, folderPath, html);
-        setEditButtons(true);
-
-        // Clear autosave draft after a successful GitHub save
-        if (typeof AS !== 'undefined') AS.clear(currentFile);
-
-        showToast('Saved ✓');
     } catch (err) {
-        console.error(err);
-        showToast(`Error: ${err.message}`, 'error');
-    } finally {
-        saveBtn.classList.remove('loading');
+        console.error('[saveFile] OfflineQueue error:', err);
+        showToast(`Local save failed: ${err.message}`, 'error');
     }
 }
 
@@ -243,6 +225,7 @@ async function renameFile(oldPath, newFileName) {
         // 4. Update local state
         const idx = fileStructure.findIndex(i => i.path === oldPath);
         if (idx !== -1) fileStructure[idx] = { path: newPath, type: 'blob', sha: newSha };
+        notifyState('fileStructure');
 
         if (fileCache.has(oldPath)) {
             const c = fileCache.get(oldPath);
@@ -260,8 +243,8 @@ async function renameFile(oldPath, newFileName) {
         }
 
         tabs.forEach(t => { if (t.path === oldPath) t.path = newPath; });
-        currentFile    = newPath;
-        currentFileSha = newSha;
+        setState('currentFile', newPath);
+        setState('currentFileSha', newSha);
 
         renderFileTree();
         const cached2 = fileCache.get(newPath);
@@ -360,6 +343,7 @@ async function createNoteFromWikiLink(noteName) {
         });
 
         fileStructure.push({ path: filePath, type: 'blob', sha: data.content.sha });
+        notifyState('fileStructure');
         fileCache.set(filePath, {
             fileName, folderPath,
             html: `<div class="markdown-content">${marked.parse(processed)}</div>`,

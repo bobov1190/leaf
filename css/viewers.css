@@ -68,7 +68,9 @@
 .pdf-viewer {
     display: flex;
     flex-direction: column;
-    min-height: 100%;
+    /* NOTE: do NOT use min-height: 100% here — inside an overflow:auto container
+       it creates a percentage-height cycle that prevents scrolling from working.
+       Let .pdf-pages determine height naturally so #contentArea can scroll. */
     background: var(--bg, #16171a);
 }
 
@@ -284,7 +286,52 @@
     background: #000;
 }
 
-/* ── Sidebar file tree: colored icons for PDF and PPTX ─────────────────── */
+/* ── PDF/PPTX viewer: fill full content area, fix scroll ────────────────── */
+
+.content-body:has(.pdf-viewer),
+.content-body:has(.pptx-viewer) {
+    padding: 0;
+}
+
+/* Ensure #contentArea is a plain block scroll container for viewer files.
+   layout.css sets display:flex on contentArea for .le-wrap/.graph-tab-wrap —
+   override that back to block so PDF/PPTX pages overflow and scroll correctly. */
+#contentArea:has(.pdf-viewer),
+#contentArea:has(.pptx-viewer) {
+    display: block !important;
+    overflow-y: auto !important;
+    overflow-x: hidden;
+}
+
+/* ── Viewer controls inside the status bar ───────────────────────────────── */
+
+/* Scale down zoom controls when placed in the status bar */
+#statusMode .pdf-zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--surface-2, rgba(255,255,255,0.04));
+    border: 1px solid var(--border, rgba(255,255,255,0.07));
+    border-radius: 6px;
+    padding: 2px 6px;
+}
+
+#statusMode .pdf-zoom-btn {
+    font-size: 13px;
+    padding: 0 2px;
+}
+
+#statusMode .pdf-zoom-val {
+    font-size: 11px;
+    min-width: 32px;
+}
+
+#statusMode .viewer-ai-badge {
+    font-size: 10.5px;
+    padding: 2px 7px;
+}
+
+/* Sidebar file tree: colored icons for PDF and PPTX */
 
 .tree-icon-pdf {
     color: #f87171;  /* red-ish */

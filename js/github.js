@@ -4,14 +4,61 @@
 //             filetree.js (renderFileTree), ui.js (showToast)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-// ── Token Helpers (localStorage) ─────────────────────────────────────────────
+// ── Token Helpers (encrypted localStorage + in-memory cache) ─────────────────
+//
+// _tokenMemory holds the decrypted token at runtime so getTokenLocally()
+// stays synchronous (used inside authHeaders → fetch calls).
+// saveTokenLocally() is async: it sets _tokenMemory immediately, then
+// encrypts and persists to localStorage via TokenCrypto.
+// loadTokenToMemory() should be called once at startup to prime the cache.
 
-function saveTokenLocally(token) {
-    localStorage.setItem('github_token', token);
+let _tokenMemory = '';
+
+async function saveTokenLocally(token) {
+    _tokenMemory = token || '';                             // sync — available immediately
+    const { TOKEN_STORAGE_KEY, TOKEN_LEGACY_KEY } = TokenCrypto;
+    if (!token) {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        localStorage.removeItem(TOKEN_LEGACY_KEY);
+        return;
+    }
+    try {
+        const encrypted = await TokenCrypto.encryptToken(token);
+        localStorage.setItem(TOKEN_STORAGE_KEY, encrypted);
+        localStorage.removeItem(TOKEN_LEGACY_KEY);         // remove old plaintext
+    } catch (e) {
+        console.error('[github] Token encryption failed — token kept only in memory:', e);
+    }
 }
 
 function getTokenLocally() {
-    return localStorage.getItem('github_token') || '';
+    return _tokenMemory;
+}
+
+// Called once at startup (from firestore.js → loadUserData) to restore the
+// cached token from localStorage without waiting for Firestore.
+async function loadTokenToMemory() {
+    const { TOKEN_STORAGE_KEY, TOKEN_LEGACY_KEY } = TokenCrypto;
+
+    // 1. Try encrypted token
+    const enc = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (enc) {
+        const decrypted = await TokenCrypto.decryptToken(enc);
+        if (decrypted) {
+            _tokenMemory = decrypted;
+            return;
+        }
+        // Key lost (e.g. IDB cleared) — remove stale ciphertext
+        console.warn('[github] Could not decrypt cached token, removing stale entry');
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+
+    // 2. Migrate legacy plaintext token if present
+    const plain = localStorage.getItem(TOKEN_LEGACY_KEY);
+    if (plain) {
+        console.log('[github] Migrating plaintext token → encrypted storage');
+        await saveTokenLocally(plain);
+    }
 }
 
 // ── Active Repo Helpers ───────────────────────────────────────────────────────
@@ -59,7 +106,7 @@ async function loadRepository() {
     const api = getGithubAPI();
     if (!api) { openVaultModal(); return; }
 
-    isLoading = true;
+    setState('isLoading', true);
     document.getElementById('fileTree').innerHTML =
         `<div class="loading"><div class="spinner"></div><div>Loading...</div></div>`;
 
@@ -75,20 +122,19 @@ async function loadRepository() {
         if (!res.ok)            throw new Error(`GitHub API error: ${res.status}`);
 
         const data = await res.json();
-        fileStructure = data.tree.filter(i =>
+        setState('fileStructure', data.tree.filter(i =>
             i.type === 'tree' || (i.type === 'blob' && (isTextFile(i.path) || isViewerFile(i.path)))
-        );
+        ));
+
+        // Hide dotfiles/system entries (e.g. .obsidian, .gitkeep) unless user enabled them
+        if (!showDotFiles) {
+            setState('fileStructure', fileStructure.filter(i =>
+                !i.path.split('/').some(seg => seg.startsWith('.'))
+            ));
+        }
 
         // Restore collapsed-folder state from Firestore
-        if (currentUser) {
-            try {
-                const userDoc = await db.collection('users').doc(currentUser.uid).get();
-                const savedState = userDoc.data()?.collapsedFolders || [];
-                collapsedFolders = new Set(savedState);
-            } catch (e) {
-                console.error('Error loading collapsed state:', e);
-            }
-        }
+        if (currentUser) await loadCollapsedState();
 
         renderFileTree();
     } catch (err) {
@@ -98,7 +144,7 @@ async function loadRepository() {
             <small style="cursor:pointer;text-decoration:underline"
                    onclick="openTokenModal()">Configure token →</small></div>`;
     } finally {
-        isLoading = false;
+        setState('isLoading', false);
     }
 }
 
@@ -121,8 +167,8 @@ async function loadFile(path, forceReload = false) {
     // ── Cache hit ──────────────────────────────────────────────────────────────
     if (!forceReload && fileCache.has(path)) {
         const c = fileCache.get(path);
-        currentFile    = path;
-        currentFileSha = c.sha;
+        setState('currentFile', path);
+        setState('currentFileSha', c.sha);
 
         // ── Binary viewer: re-render from cached arrayBuffer ──────────────
         if (isViewerFile(path)) {
@@ -134,7 +180,7 @@ async function loadFile(path, forceReload = false) {
             }
             document.getElementById('saveBtn').style.display   = 'none';
             document.getElementById('cancelBtn').style.display = 'none';
-            isEditMode = false;
+            setState('isEditMode', false);
             if (typeof updateAiContextBadge === 'function') updateAiContextBadge();
             if (c.arrayBuffer && c.arrayBuffer.byteLength > 0) {
                 const contentArea = document.getElementById('contentArea');
@@ -149,6 +195,9 @@ async function loadFile(path, forceReload = false) {
             if (typeof syncTreeHighlight === 'function') syncTreeHighlight(path);
             return;
         }
+
+        // Ensure live-editor (and other required modules) are loaded before rendering
+        if (window.ModuleLoader) await ModuleLoader.loadModulesForFile(path);
 
         // Restore unsaved draft if present
         if (typeof AS !== 'undefined' && AS.hasPendingDraft(path, c.raw)) {
@@ -188,8 +237,10 @@ async function loadFile(path, forceReload = false) {
 
         // ── Binary viewers: PDF / PPTX ────────────────────────────────────────
         if (isViewerFile(path)) {
-            currentFileSha = sha;
-            currentFile    = path;
+            // Ensure pdf-pptx-viewer.js (+ PDF.js + JSZip) is loaded before use
+            if (window.ModuleLoader) await ModuleLoader.loadViewerModule();
+            setState('currentFileSha', sha);
+            setState('currentFile', path);
 
             // Update nav breadcrumb
             const fp = document.getElementById('navFilepath');
@@ -202,7 +253,7 @@ async function loadFile(path, forceReload = false) {
             // Hide edit controls — binary files are read-only
             document.getElementById('saveBtn').style.display   = 'none';
             document.getElementById('cancelBtn').style.display = 'none';
-            isEditMode = false;
+            setState('isEditMode', false);
 
             // ── Resolve ArrayBuffer ───────────────────────────────────────────
             // GitHub Contents API returns inline base64 only for files ≤ 1 MB.
@@ -273,8 +324,9 @@ async function loadFile(path, forceReload = false) {
         }
 
         fileCache.set(path, { fileName, folderPath, html, raw, sha });
-        currentFileSha = sha;
-        currentFile    = path;
+        setState('currentFileSha', sha);
+        setState('currentFile', path);
+        if (window.ModuleLoader) await ModuleLoader.loadModulesForFile(path);
         displayContent(fileName, folderPath, html);
         setEditButtons(true);
     } catch (err) {
@@ -351,6 +403,7 @@ async function moveFileGitHub(srcPath, destPath) {
         // 4. Update local state
         const idx = fileStructure.findIndex(i => i.path === srcPath);
         if (idx !== -1) fileStructure[idx] = { path: destPath, type: 'blob', sha: newSha };
+        notifyState('fileStructure');
 
         if (fileCache.has(srcPath)) {
             const c = fileCache.get(srcPath);
@@ -369,9 +422,10 @@ async function moveFileGitHub(srcPath, destPath) {
 
         // Update open tabs
         tabs.forEach(t => { if (t.path === srcPath) t.path = destPath; });
+        notifyState('tabs');
         if (currentFile === srcPath) {
-            currentFile    = destPath;
-            currentFileSha = newSha;
+            setState('currentFile', destPath);
+            setState('currentFileSha', newSha);
         }
 
         renderFileTree();
@@ -388,7 +442,7 @@ async function moveFileGitHub(srcPath, destPath) {
 
 async function createGitHubFile(path, content = '') {
     const api = getGithubAPI();
-    if (!api) { showToast('No active repository', 'error'); return false; }
+    if (!api) { showToast('No active repository', 'error'); return; }
     try {
         const res = await fetch(`${api}/contents/${path}`, {
             method: 'PUT',
@@ -404,12 +458,13 @@ async function createGitHubFile(path, content = '') {
         }
         showToast(`File "${path.split('/').pop()}" created ✓`, 'success');
         await loadRepository();
-        setTimeout(() => openFileInTab(path), 400);
-        return true;
+        // Don't auto-open .gitkeep — it's an internal placeholder, not a real note
+        if (!path.endsWith('.gitkeep')) {
+            setTimeout(() => openFileInTab(path), 400);
+        }
     } catch (err) {
         console.error(err);
         showToast('Error creating file: ' + err.message, 'error');
-        return false;
     }
 }
 

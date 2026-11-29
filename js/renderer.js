@@ -8,16 +8,54 @@
 
 /** Configure marked with highlight.js and GitHub-Flavored Markdown. */
 function setupMarked() {
-    marked.setOptions({
-        highlight: (code, lang) => {
-            if (lang && hljs.getLanguage(lang)) {
-                try { return hljs.highlight(code, { language: lang }).value; } catch (_) {}
+    // marked v5+ removed the `highlight` option from setOptions.
+    // Use marked.use() with a renderer override instead.
+    try {
+        marked.use({
+            breaks: true,
+            gfm:    true,
+            renderer: {
+                code(code, language) {
+                    const lang = language && window.hljs && hljs.getLanguage(language)
+                        ? language : null;
+                    let highlighted;
+                    try {
+                        highlighted = lang
+                            ? hljs.highlight(code, { language: lang }).value
+                            : (window.hljs ? hljs.highlightAuto(code).value
+                                           : escapeHtml(code));
+                    } catch (_) {
+                        highlighted = escapeHtml(code);
+                    }
+                    const cls = lang ? `language-${lang} hljs` : 'hljs';
+                    return `<pre><code class="${cls}">${highlighted}</code></pre>\n`;
+                }
             }
-            return hljs.highlightAuto(code).value;
-        },
-        breaks: true,
-        gfm:    true,
-    });
+        });
+    } catch (e) {
+        // Fallback for very old marked versions still on CDN cache
+        try {
+            marked.setOptions({
+                highlight: (code, lang) => {
+                    if (lang && window.hljs && hljs.getLanguage(lang)) {
+                        try { return hljs.highlight(code, { language: lang }).value; } catch (_) {}
+                    }
+                    return window.hljs ? hljs.highlightAuto(code).value : code;
+                },
+                breaks: true,
+                gfm:    true,
+            });
+        } catch (_) {}
+    }
+}
+
+/** HTML-escape a string. */
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
 }
 
 // ── Content Display ───────────────────────────────────────────────────────────
@@ -57,15 +95,17 @@ function displayContent(fileName, folderPath, html) {
     if (typeof updateAiContextBadge === 'function') updateAiContextBadge();
 
     // ── Live Editor (CodeMirror) ──────────────────────────────────────────────
-    if (cached && cached.raw !== undefined && window.CodeMirror) {
+    if (cached && cached.raw !== undefined && window.CodeMirror && typeof leCreate === 'function') {
         contentArea.innerHTML = '';
         leCreate(contentArea, cached.raw, currentFile);
         // In live-editor mode the toolbar buttons are not needed
         document.getElementById('saveBtn').style.display   = 'none';
         document.getElementById('cancelBtn').style.display = 'none';
-        isEditMode = false;
+        setState('isEditMode', false);
         updateStatusBar();
         syncTreeHighlight(currentFile);
+        if (typeof updatePublishBtn      === 'function') updatePublishBtn();
+        if (typeof updateHtmlViewToggle  === 'function') updateHtmlViewToggle();
         return;
     }
 
@@ -74,6 +114,8 @@ function displayContent(fileName, folderPath, html) {
     attachWikiLinkHandlers();
     updateStatusBar();
     syncTreeHighlight(currentFile);
+    if (typeof updatePublishBtn === 'function') updatePublishBtn();
+    if (typeof updateHtmlViewToggle === 'function') updateHtmlViewToggle();
 }
 
 /** Highlight the matching file row in the sidebar tree. */
@@ -123,6 +165,33 @@ function buildCodeView(raw, path) {
 
 /** Refresh the word count and backlink count in the bottom status bar. */
 function updateStatusBar() {
+    // ── Reset viewer-mode status bar when switching to a regular file ─────
+    // Only reset if we're leaving a viewer file (i.e. current file is NOT a viewer file).
+    // This prevents updateStatusBar() from wiping out the PDF/PPTX status bar
+    // that _injectPdfStatusBar / _injectPptxStatusBar just set up.
+    if (window._leafViewerMode) {
+        if (currentFile && typeof isViewerFile === 'function' && isViewerFile(currentFile)) {
+            // Still on a viewer file — keep the injected viewer status bar, don't reset.
+            return;
+        }
+        // Leaving a viewer file — restore normal status bar.
+        window._leafViewerMode = false;
+        const wordsItem = document.getElementById('statusWords');
+        const statusSep = document.querySelector('#statusBar > .status-sep');
+        const statusMode = document.getElementById('statusMode');
+        if (wordsItem) wordsItem.style.display = '';
+        if (statusSep)  statusSep.style.display = '';
+        // Clear PDF-specific controls (zoom buttons / AI badge) from statusMode
+        if (statusMode && statusMode.querySelector('.pdf-zoom-btn, .viewer-ai-badge')) {
+            statusMode.classList.remove('editing');
+            statusMode.innerHTML = '<span id="statusModeText">—</span>';
+        }
+    }
+
+    // If a graph tab is active, let graph.js control the status bar
+    const activeTab = tabs.find(t => t.id === activeTabId);
+    if (activeTab && activeTab.path === '__graph__') return;
+
     const cached = currentFile ? fileCache.get(currentFile) : null;
     if (!cached) {
         document.getElementById('statusWordsText').textContent = '—';

@@ -12,6 +12,13 @@ let currentFileSha = null; // SHA needed for GitHub PUT/DELETE
 let isLoading      = false;
 let isEditMode     = false;
 let sidebarOpen    = true;
+let showDotFiles   = localStorage.getItem('leaf_show_dot_files') === 'true'; // hidden by default
+
+// ── Apply persisted UI settings at startup ────────────────────────────────────
+(function _applyStoredSettings() {
+    const fs = localStorage.getItem('leaf_font_size');
+    if (fs) document.documentElement.style.setProperty('--editor-font-size', fs + 'px');
+})();
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
 let tabs        = [];
@@ -21,6 +28,66 @@ let activeTabId = null;
 const fileCache      = new Map(); // path → { fileName, folderPath, html, raw, sha }
 const linkCache      = new Map(); // path → string[] of outgoing wiki-link targets
 let collapsedFolders = new Set(); // set of folder paths collapsed in the tree
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// REACTIVE STATE — minimal EventEmitter for cross-module coordination
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const _stateListeners = {};
+
+/**
+ * Subscribe to changes on a named state key.
+ * fn(newValue) is called synchronously after every setState() or notifyState().
+ * @param {string} key
+ * @param {function} fn
+ */
+function onStateChange(key, fn) {
+    (_stateListeners[key] ??= []).push(fn);
+}
+
+/**
+ * Set a global state variable and notify all subscribers for that key.
+ * Also keeps window[key] in sync for backward-compat reads across modules.
+ * @param {string} key
+ * @param {*} value
+ */
+function setState(key, value) {
+    switch (key) {
+        case 'currentFile':    currentFile    = value; break;
+        case 'currentFileSha': currentFileSha = value; break;
+        case 'currentUser':    currentUser    = value; break;
+        case 'fileStructure':  fileStructure  = value; break;
+        case 'isLoading':      isLoading      = value; break;
+        case 'isEditMode':     isEditMode     = value; break;
+        case 'sidebarOpen':    sidebarOpen    = value; break;
+        case 'tabs':           tabs           = value; break;
+        case 'activeTabId':    activeTabId    = value; break;
+        case 'showDotFiles':   showDotFiles   = value; break;
+    }
+    window[key] = value;
+    (_stateListeners[key] || []).forEach(fn => {
+        try { fn(value); } catch (e) { console.error('[state] listener error for "' + key + '":', e); }
+    });
+}
+
+/**
+ * Notify subscribers for a key whose value was mutated in-place
+ * (e.g. array.push, Set.add). Call after modifying fileStructure,
+ * tabs, collapsedFolders etc. without reassigning the variable.
+ * @param {string} key
+ */
+function notifyState(key) {
+    const lookup = {
+        currentFile, currentFileSha, currentUser, fileStructure,
+        isLoading, isEditMode, sidebarOpen, tabs, activeTabId,
+        showDotFiles, collapsedFolders,
+    };
+    const value = lookup[key];
+    window[key] = value;
+    (_stateListeners[key] || []).forEach(fn => {
+        try { fn(value); } catch (e) { console.error('[state] listener error for "' + key + '":', e); }
+    });
+}
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONSTANTS — File type classification

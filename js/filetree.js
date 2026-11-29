@@ -3,30 +3,65 @@
 // Depends on: state.js, firestore.js (saveCollapsedState), github.js (loadFile)
 // ═══════════════════════════════════════════════════════════════════════════════
 
+// Invalidate buildTree() memo-cache whenever fileStructure is replaced via setState()
+if (typeof onStateChange === 'function') {
+    onStateChange('fileStructure', () => invalidateTreeCache());
+}
+
 /** Top-level entry point — re-renders the entire file tree. */
 function renderFileTree() {
     document.getElementById('fileTree').innerHTML = renderTreeHTML(buildTree(fileStructure));
-    attachTreeHandlers();
+    initTreeHandlers(); // idempotent — attaches delegation listeners only once
 }
 
 // ── Tree Data Structure ───────────────────────────────────────────────────────
 
+// Memoization cache for buildTree — invalidated by invalidateTreeCache()
+let _cachedTree          = null;
+let _cachedStructureRef  = null;
+// Flat map path → node for O(1) lookup during lazy rendering
+let _treeNodeMap         = new Map();
+
+/** Invalidate the buildTree cache (call after fileStructure changes). */
+function invalidateTreeCache() {
+    _cachedTree         = null;
+    _cachedStructureRef = null;
+    _treeNodeMap.clear();
+}
+
 function buildTree(items) {
+    // Return cached result if fileStructure array reference hasn't changed
+    if (items === _cachedStructureRef && _cachedTree !== null) return _cachedTree;
+
     const tree = {};
+    _treeNodeMap.clear();
+
     items.forEach(item => {
         const parts = item.path.split('/');
         let cur = tree;
         parts.forEach((part, i) => {
-            if (!cur[part]) cur[part] = {
-                name: part,
-                path: parts.slice(0, i + 1).join('/'),
-                type: i === parts.length - 1 ? item.type : 'tree',
-                children: {},
-            };
+            if (!cur[part]) {
+                const node = {
+                    name: part,
+                    path: parts.slice(0, i + 1).join('/'),
+                    type: i === parts.length - 1 ? item.type : 'tree',
+                    children: {},
+                };
+                cur[part] = node;
+                _treeNodeMap.set(node.path, node);
+            }
             cur = cur[part].children;
         });
     });
+
+    _cachedStructureRef = items;
+    _cachedTree         = tree;
     return tree;
+}
+
+/** O(1) node lookup by path — used by lazy folder rendering. */
+function findTreeNode(path) {
+    return _treeNodeMap.get(path) || null;
 }
 
 // ── Icon Helpers ──────────────────────────────────────────────────────────────
@@ -57,12 +92,19 @@ function getFileIcon(name) {
 
 function renderTreeHTML(tree, level = 0) {
     let html = '';
+    const _sortOrder = localStorage.getItem('leaf_sort_order') || 'folders-first';
     Object.entries(tree)
         .sort((a, b) => {
             const aIsFolder = a[1].type === 'tree';
             const bIsFolder = b[1].type === 'tree';
-            if (aIsFolder && !bIsFolder) return -1;
-            if (!aIsFolder && bIsFolder) return 1;
+            if (_sortOrder === 'folders-first') {
+                if (aIsFolder && !bIsFolder) return -1;
+                if (!aIsFolder && bIsFolder) return 1;
+            } else if (_sortOrder === 'files-first') {
+                if (!aIsFolder && bIsFolder) return -1;
+                if (aIsFolder && !bIsFolder) return 1;
+            }
+            // 'alpha' or tie-break: straight alphabetical
             return a[0].localeCompare(b[0]);
         })
         .forEach(([, node]) => {
@@ -72,7 +114,7 @@ function renderTreeHTML(tree, level = 0) {
                 const isCollapsed = collapsedFolders.has(node.path);
                 html += `
                     <div class="tree-item folder" style="${pad}" data-path="${node.path}"
-                         droptarget="true">
+                         droptarget="true" draggable="true">
                         <svg class="chevron-icon ${isCollapsed ? '' : 'open'}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                         </svg>
@@ -81,8 +123,10 @@ function renderTreeHTML(tree, level = 0) {
                         </svg>
                         <span>${node.name}</span>
                     </div>
-                    <div class="folder-children ${isCollapsed ? 'collapsed' : ''}" data-parent="${node.path}">
-                        ${renderTreeHTML(node.children, level + 1)}
+                    <div class="folder-children ${isCollapsed ? 'collapsed' : ''}"
+                         data-parent="${node.path}"
+                         ${isCollapsed ? 'data-lazy="true"' : 'data-loaded="true"'}>
+                        ${isCollapsed ? '' : renderTreeHTML(node.children, level + 1)}
                     </div>`;
             } else {
                 const ext         = node.name.split('.').pop().toLowerCase();
@@ -121,6 +165,7 @@ function showContextMenu(e, path, kind) {
 
     const SVG = {
         openTab:   `<svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
+        move:      `<svg viewBox="0 0 24 24"><path d="M5 9l4-4 4 4"/><path d="M9 5v11a4 4 0 004 4h5"/><path d="M19 16l3 3-3 3"/></svg>`,
         rename:    `<svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`,
         copyPath:  `<svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>`,
         download:  `<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
@@ -197,7 +242,12 @@ function showContextMenu(e, path, kind) {
                 label: 'Delete',
                 danger: true,
                 action: async () => {
-                    if (!confirm(`Delete "${name}"?\nThis cannot be undone.`)) return;
+                    const ok = await showConfirmModal({
+                        title: `Delete "${name}"?`,
+                        desc: 'This cannot be undone.',
+                        confirm: 'Delete',
+                    });
+                    if (!ok) return;
                     await _deleteFile(path, isAnon);
                 },
             },
@@ -228,6 +278,17 @@ function showContextMenu(e, path, kind) {
             },
             { type: 'sep' },
             {
+                icon: SVG.rename,
+                label: 'Rename folder',
+                action: () => _promptRenameFolder(path),
+            },
+            {
+                icon: SVG.move,
+                label: 'Move folder',
+                action: () => _promptMoveFolder(path),
+            },
+            { type: 'sep' },
+            {
                 icon: SVG.copyPath,
                 label: 'Copy path',
                 action: () => {
@@ -240,7 +301,12 @@ function showContextMenu(e, path, kind) {
                 label: 'Delete folder',
                 danger: true,
                 action: async () => {
-                    if (!confirm(`Delete folder "${name}" and all its contents?\nThis cannot be undone.`)) return;
+                    const ok = await showConfirmModal({
+                        title: `Delete "${name}"?`,
+                        desc: 'This will delete the folder and all its contents. This cannot be undone.',
+                        confirm: 'Delete',
+                    });
+                    if (!ok) return;
                     await _deleteFolderGitHub(path, isAnon);
                 },
             },
@@ -324,14 +390,15 @@ async function _deleteFile(path, isAnon) {
             .filter(f => f.path !== path);
         localStorage.setItem('leaf_sandbox_files', JSON.stringify(files));
         localStorage.removeItem('leaf_sandbox_cnt_' + path);
-        fileStructure = files;
+        setState('fileStructure', files);
         fileCache.delete(path);
         const ti = tabs.findIndex(t => t.path === path);
         if (ti !== -1) {
             tabs.splice(ti, 1);
+            notifyState('tabs');
             if (typeof renderTabBar === 'function') renderTabBar();
             if (!tabs.length) {
-                currentFile = null;
+                setState('currentFile', null);
                 document.getElementById('contentArea').innerHTML = '';
             } else {
                 openFileInTab(tabs[Math.max(0, ti - 1)].path);
@@ -360,13 +427,14 @@ async function _deleteFile(path, isAnon) {
         });
         if (!res.ok) { const e = await res.json(); throw new Error(e.message || `HTTP ${res.status}`); }
 
-        fileStructure = fileStructure.filter(i => i.path !== path);
+        setState('fileStructure', fileStructure.filter(i => i.path !== path));
         fileCache.delete(path);
         const ti = tabs.findIndex(t => t.path === path);
         if (ti !== -1) {
             tabs.splice(ti, 1);
+            notifyState('tabs');
             if (typeof renderTabBar === 'function') renderTabBar();
-            if (!tabs.length) { currentFile = null; document.getElementById('contentArea').innerHTML = ''; }
+            if (!tabs.length) { setState('currentFile', null); document.getElementById('contentArea').innerHTML = ''; }
             else openFileInTab(tabs[Math.max(0, ti - 1)].path);
         }
         renderFileTree();
@@ -376,159 +444,320 @@ async function _deleteFile(path, isAnon) {
     }
 }
 
+/**
+ * Recursively delete all files in a GitHub folder, including nested subfolders.
+ * Uses GitHub Contents API — fetches direct children, recurses into dirs, deletes files.
+ */
+async function _deleteGitHubFolderRecursive(api, folderPath) {
+    const res = await fetch(`${api}/contents/${encodeURIComponent(folderPath)}?_=${Date.now()}`, { headers: authHeaders() });
+    if (!res.ok) {
+        // 404 means folder doesn't exist on GitHub (already gone) — not an error
+        if (res.status === 404) return;
+        throw new Error(`GitHub API error ${res.status} for ${folderPath}`);
+    }
+    const items = await res.json();
+    if (!Array.isArray(items)) return;
+
+    for (const item of items) {
+        if (item.type === 'dir') {
+            // Recurse into subfolder first
+            await _deleteGitHubFolderRecursive(api, item.path);
+        } else if (item.type === 'file') {
+            await fetch(`${api}/contents/${item.path}`, {
+                method: 'DELETE',
+                headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: `Delete ${item.name}`, sha: item.sha }),
+            });
+            // Small delay to avoid GitHub secondary rate limits
+            await new Promise(r => setTimeout(r, 100));
+        }
+    }
+}
+
 async function _deleteFolderGitHub(folderPath, isAnon) {
     const name = folderPath.split('/').pop();
     if (isAnon) {
         const files = JSON.parse(localStorage.getItem('leaf_sandbox_files') || '[]')
             .filter(f => !f.path.startsWith(folderPath + '/') && f.path !== folderPath);
         localStorage.setItem('leaf_sandbox_files', JSON.stringify(files));
-        fileStructure = files;
+        setState('fileStructure', files);
         renderFileTree();
         showToast(`"${name}" deleted ✓`);
         return;
     }
-    const toDelete = fileStructure.filter(i => i.type === 'blob' && i.path.startsWith(folderPath + '/'));
-    if (!toDelete.length) {
-        fileStructure = fileStructure.filter(i => !i.path.startsWith(folderPath + '/') && i.path !== folderPath);
-        renderFileTree();
-        showToast(`"${name}" removed ✓`);
-        return;
+    // Recursively delete all files inside a folder via GitHub API
+    // This handles nested subfolders correctly by walking the tree depth-first
+    const api = getGithubAPI();
+    if (api) {
+        showToast('Deleting folder…');
+        try {
+            await _deleteGitHubFolderRecursive(api, folderPath);
+        } catch (err) {
+            console.warn('[deleteFolderGitHub] error:', err);
+            showToast('Delete failed: ' + err.message, 'error');
+            return;
+        }
     }
-    showToast(`Deleting ${toDelete.length} file(s)…`);
-    for (const item of toDelete) {
-        await _deleteFile(item.path, false);
-        await new Promise(r => setTimeout(r, 120));
-    }
-    fileStructure = fileStructure.filter(i => !i.path.startsWith(folderPath + '/') && i.path !== folderPath);
+    setState('fileStructure', fileStructure.filter(i =>
+        !i.path.startsWith(folderPath + '/') && i.path !== folderPath
+    ));
     renderFileTree();
     showToast(`Folder "${name}" deleted ✓`);
 }
 
 async function _promptAndCreateFile(parentPath) {
-    const name = window.prompt('New file name (e.g. note.md):', 'note.md');
-    if (!name?.trim()) return;
-    const path = parentPath ? `${parentPath}/${name.trim()}` : name.trim();
+    const defaultExt  = localStorage.getItem('leaf_default_ext') || '.md';
+    const defaultName = `note${defaultExt}`;
+    const name = await showInputModal({
+        title: 'New file',
+        desc: parentPath ? `Inside: ${parentPath}` : 'In root',
+        placeholder: defaultName,
+        value: defaultName,
+        confirm: 'Create',
+        icon: 'file',
+    });
+    if (!name) return;
+    const path = parentPath ? `${parentPath}/${name}` : name;
     if (typeof createGitHubFile === 'function') await createGitHubFile(path, '');
 }
 
 async function _promptAndCreateFolder(parentPath) {
-    const name = window.prompt('Folder name:', 'folder');
-    if (!name?.trim()) return;
-    const path = (parentPath ? `${parentPath}/${name.trim()}` : name.trim()) + '/.gitkeep';
+    const name = await showInputModal({
+        title: 'New folder',
+        desc: parentPath ? `Inside: ${parentPath}` : 'In root',
+        placeholder: 'folder',
+        value: 'folder',
+        confirm: 'Create',
+        icon: 'folder',
+    });
+    if (!name) return;
+    const path = (parentPath ? `${parentPath}/${name}` : name) + '/.gitkeep';
     if (typeof createGitHubFile === 'function') await createGitHubFile(path, '');
 }
 
-// ── Event Handlers ────────────────────────────────────────────────────────────
+// ── Folder Rename / Move ──────────────────────────────────────────────────────
 
-function attachTreeHandlers() {
-    // Folders — toggle collapsed state + context menu
-    document.querySelectorAll('.tree-item.folder').forEach(item => {
-        item.addEventListener('click', async () => {
-            const path    = item.getAttribute('data-path');
-            const childEl = document.querySelector(`.folder-children[data-parent="${path}"]`);
-            const chev    = item.querySelector('.chevron-icon');
-
-            if (collapsedFolders.has(path)) {
-                collapsedFolders.delete(path);
-                childEl.classList.remove('collapsed');
-                chev.classList.add('open');
-            } else {
-                collapsedFolders.add(path);
-                childEl.classList.add('collapsed');
-                chev.classList.remove('open');
-            }
-
-            await saveCollapsedState();
-        });
-
-        item.addEventListener('contextmenu', e => {
-            showContextMenu(e, item.getAttribute('data-path'), 'folder');
-        });
+async function _promptRenameFolder(folderPath) {
+    const oldName = folderPath.split('/').pop();
+    const newName = await showInputModal({
+        title: 'Rename folder',
+        desc: `Current name: ${oldName}`,
+        placeholder: oldName,
+        value: oldName,
+        confirm: 'Rename',
+        icon: 'folder',
     });
+    if (!newName || newName === oldName) return;
 
-    // Files — open in current or new tab + context menu
-    document.querySelectorAll('.tree-item.file').forEach(item => {
-        item.addEventListener('click', e => {
-            openFileInTab(item.getAttribute('data-path'), e.ctrlKey || e.metaKey);
-        });
-        item.addEventListener('mousedown', e => {
-            if (e.button === 1) {
-                e.preventDefault();
-                openFileInTab(item.getAttribute('data-path'), true);
-            }
-        });
-        item.addEventListener('contextmenu', e => {
-            showContextMenu(e, item.getAttribute('data-path'), 'file');
-        });
-    });
+    const parentPath = folderPath.split('/').slice(0, -1).join('/');
+    const destPath   = parentPath ? `${parentPath}/${newName}` : newName;
 
-    // Drag & drop (sandbox only)
-    attachDragDrop();
+    // Check for conflict
+    if (fileStructure.find(i => i.type === 'tree' && i.path === destPath)) {
+        showToast(`Folder "${newName}" already exists`, 'error');
+        return;
+    }
+
+    await _moveFolderGitHub(folderPath, destPath);
 }
 
-// ── Drag & Drop (Sandbox + GitHub) ───────────────────────────────────────────
+async function _promptMoveFolder(folderPath) {
+    const name        = folderPath.split('/').pop();
+    const parentPath  = folderPath.split('/').slice(0, -1).join('/');
+    const currentLoc  = parentPath || '(root)';
 
-function attachDragDrop() {
-    const isAnon = window.currentUser && window.currentUser.isAnonymous;
-
-    let draggedPath = null;
-
-    // ── Draggable files ───────────────────────────────────────────────────────
-    document.querySelectorAll('.tree-item.file').forEach(item => {
-        item.addEventListener('dragstart', e => {
-            draggedPath = item.getAttribute('data-path');
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', draggedPath);
-            setTimeout(() => item.classList.add('dragging'), 0);
-        });
-
-        item.addEventListener('dragend', () => {
-            item.classList.remove('dragging');
-            document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
-            draggedPath = null;
-        });
+    const newParent = await showInputModal({
+        title: 'Move folder',
+        desc: `"${name}" is in: ${currentLoc}\nEnter new parent path (empty = root):`,
+        placeholder: 'new/parent/path',
+        value: parentPath,
+        confirm: 'Move',
+        icon: 'folder',
     });
+    if (newParent === null) return; // cancelled
 
-    // ── Folder drop targets ───────────────────────────────────────────────────
-    document.querySelectorAll('.tree-item.folder').forEach(folder => {
-        folder.addEventListener('dragover', e => {
-            e.preventDefault();
-            e.stopPropagation();
-            e.dataTransfer.dropEffect = 'move';
-            folder.classList.add('drag-over');
-        });
+    const trimmed = newParent.trim().replace(/^\/|\/$/g, '');
+    const destPath = trimmed ? `${trimmed}/${name}` : name;
 
-        folder.addEventListener('dragleave', e => {
-            if (!folder.contains(e.relatedTarget)) {
-                folder.classList.remove('drag-over');
-            }
-        });
+    if (destPath === folderPath) return;
 
-        folder.addEventListener('drop', e => {
-            e.preventDefault();
-            e.stopPropagation();
-            folder.classList.remove('drag-over');
-            const src = draggedPath || e.dataTransfer.getData('text/plain');
-            if (!src) return;
+    await _moveFolderGitHub(folderPath, destPath);
+}
 
-            const targetFolder = folder.getAttribute('data-path');
-            const fileName     = src.split('/').pop();
-            const newPath      = `${targetFolder}/${fileName}`;
+/**
+ * Move/rename a whole folder by iterating its files.
+ * @param {string} srcFolder   e.g. "Проекты/EcoPlit"
+ * @param {string} destFolder  e.g. "Проекты/EcoSplit"
+ */
+async function _moveFolderGitHub(srcFolder, destFolder) {
+    if (!getTokenLocally()) { openTokenModal(); return; }
+    const api = getGithubAPI();
+    if (!api) return;
 
-            if (newPath === src) return;
+    const files = fileStructure.filter(
+        i => i.type === 'blob' && i.path.startsWith(srcFolder + '/')
+    );
 
-            if (isAnon) {
-                if (typeof sandboxMoveFile === 'function') sandboxMoveFile(src, newPath);
-            } else {
-                moveFileGitHub(src, newPath);
-            }
-        });
-    });
+    if (!files.length) {
+        showToast('Folder is empty — nothing to move', 'error');
+        return;
+    }
 
-    // ── Root (file tree background) as drop target ────────────────────────────
+    showToast(`Moving ${files.length} file(s)…`);
+
+    let moved = 0;
+    for (const item of files) {
+        const relPath = item.path.slice(srcFolder.length + 1); // path inside folder
+        const newPath = `${destFolder}/${relPath}`;
+        try {
+            await moveFileGitHub(item.path, newPath);
+            moved++;
+        } catch (err) {
+            console.error('[moveFolderGitHub]', err);
+        }
+        // small delay to avoid GitHub secondary rate limits
+        await new Promise(r => setTimeout(r, 150));
+    }
+
+    // Clean up gitkeep if present
+    const keepPath = `${srcFolder}/.gitkeep`;
+    const keepItem = fileStructure.find(i => i.path === keepPath);
+    if (keepItem) {
+        try { await _deleteFile(keepPath, false); } catch (_) {}
+    }
+
+    // Purge stale `type:'tree'` entries for the old folder —
+    // moveFileGitHub only updates blobs, so the old folder node
+    // lingers and renders as a ghost duplicate.
+    setState('fileStructure', fileStructure.filter(i =>
+        !(i.type === 'tree' &&
+          (i.path === srcFolder || i.path.startsWith(srcFolder + '/')))
+    ));
+
+    showToast(`Moved to "${destFolder.split('/').pop()}" ✓ (${moved}/${files.length} files)`);
+
+    // Full refresh — ensures tree entries for the new path exist
+    // and no stale state survives from the per-file moveFileGitHub calls.
+    if (typeof loadRepository === 'function') {
+        await loadRepository();
+    } else {
+        renderFileTree();
+    }
+}
+
+// ── Event Handlers (delegated) ────────────────────────────────────────────────
+
+/**
+ * Attach all tree interaction via a single set of delegated listeners on #fileTree.
+ * Idempotent — safe to call on every renderFileTree(), only binds once.
+ */
+function initTreeHandlers() {
     const fileTree = document.getElementById('fileTree');
+    if (!fileTree || fileTree._leafHandlersAttached) return;
+    fileTree._leafHandlersAttached = true;
+
+    // ── Click: folder toggle / file open ─────────────────────────────────────
+    fileTree.addEventListener('click', async e => {
+        const item = e.target.closest('.tree-item');
+        if (!item) return;
+        const path = item.getAttribute('data-path');
+
+        if (item.classList.contains('folder')) {
+            const childEl = document.querySelector(`.folder-children[data-parent="${path}"]`);
+            const chev    = item.querySelector('.chevron-icon');
+            if (collapsedFolders.has(path)) {
+                collapsedFolders.delete(path);
+                // Lazy-render: inject children HTML only on first expand
+                if (childEl && childEl.dataset.lazy === 'true') {
+                    const node  = findTreeNode(path);
+                    const level = path.split('/').length; // depth of this folder
+                    if (node) childEl.innerHTML = renderTreeHTML(node.children, level);
+                    childEl.dataset.lazy   = 'false';
+                    childEl.dataset.loaded = 'true';
+                }
+                childEl?.classList.remove('collapsed');
+                chev?.classList.add('open');
+            } else {
+                collapsedFolders.add(path);
+                childEl?.classList.add('collapsed');
+                chev?.classList.remove('open');
+            }
+            await saveCollapsedState();
+        } else if (item.classList.contains('file')) {
+            openFileInTab(path, e.ctrlKey || e.metaKey);
+        }
+    });
+
+    // ── Middle click: open file in new tab ────────────────────────────────────
+    fileTree.addEventListener('mousedown', e => {
+        if (e.button !== 1) return;
+        const item = e.target.closest('.tree-item.file');
+        if (!item) return;
+        e.preventDefault();
+        openFileInTab(item.getAttribute('data-path'), true);
+    });
+
+    // ── Context menu ──────────────────────────────────────────────────────────
+    fileTree.addEventListener('contextmenu', e => {
+        const item = e.target.closest('.tree-item');
+        if (!item) return;
+        const path = item.getAttribute('data-path');
+        const kind = item.classList.contains('folder') ? 'folder' : 'file';
+        showContextMenu(e, path, kind);
+    });
+
+    // ── Drag & drop ───────────────────────────────────────────────────────────
+    _attachDragDropDelegated(fileTree);
+}
+
+/** Legacy shim — initTreeHandlers() is idempotent so this is a safe alias. */
+function attachTreeHandlers() {
+    initTreeHandlers();
+}
+
+// ── Drag & Drop (delegated — single listener set on #fileTree) ────────────────
+
+function _attachDragDropDelegated(fileTree) {
+    const isAnon = () => window.currentUser && window.currentUser.isAnonymous;
+    let draggedPath = null;
+    let draggedKind = null; // 'file' | 'folder'
+
+    fileTree.addEventListener('dragstart', e => {
+        const item = e.target.closest('.tree-item');
+        if (!item) return;
+        draggedPath = item.getAttribute('data-path');
+        draggedKind = item.classList.contains('folder') ? 'folder' : 'file';
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', draggedPath);
+        if (draggedKind === 'folder') e.stopPropagation();
+        setTimeout(() => item.classList.add('dragging'), 0);
+    });
+
+    fileTree.addEventListener('dragend', e => {
+        e.target.closest('.tree-item')?.classList.remove('dragging');
+        document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+        fileTree.classList.remove('drag-over-root');
+        draggedPath = null;
+        draggedKind = null;
+    });
+
     fileTree.addEventListener('dragover', e => {
-        if (!e.target.closest('.tree-item')) {
+        const folder = e.target.closest('.tree-item.folder');
+        if (folder) {
+            e.preventDefault();
+            e.stopPropagation();
+            const tp = folder.getAttribute('data-path');
+            if (draggedKind === 'folder' && draggedPath &&
+                (tp === draggedPath || tp.startsWith(draggedPath + '/'))) {
+                e.dataTransfer.dropEffect = 'none';
+                return;
+            }
+            e.dataTransfer.dropEffect = 'move';
+            document.querySelectorAll('.drag-over').forEach(el => {
+                if (el !== folder) el.classList.remove('drag-over');
+            });
+            folder.classList.add('drag-over');
+        } else if (!e.target.closest('.tree-item')) {
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
             fileTree.classList.add('drag-over-root');
@@ -536,24 +765,58 @@ function attachDragDrop() {
     });
 
     fileTree.addEventListener('dragleave', e => {
+        const folder = e.target.closest('.tree-item.folder');
+        if (folder && !folder.contains(e.relatedTarget)) folder.classList.remove('drag-over');
         if (!fileTree.contains(e.relatedTarget)) {
             fileTree.classList.remove('drag-over-root');
+            document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
         }
     });
 
     fileTree.addEventListener('drop', e => {
-        fileTree.classList.remove('drag-over-root');
-        if (e.target.closest('.tree-item')) return;
         e.preventDefault();
-        const src = draggedPath || e.dataTransfer.getData('text/plain');
+        const src    = draggedPath || e.dataTransfer.getData('text/plain');
+        const kind   = draggedKind || 'file';
+        const folder = e.target.closest('.tree-item.folder');
+        document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+        fileTree.classList.remove('drag-over-root');
         if (!src) return;
-        const fileName = src.split('/').pop();
-        if (src === fileName) return;
 
-        if (isAnon) {
-            if (typeof sandboxMoveFile === 'function') sandboxMoveFile(src, fileName);
-        } else {
-            moveFileGitHub(src, fileName);
+        if (folder) {
+            e.stopPropagation();
+            const targetFolder = folder.getAttribute('data-path');
+            if (kind === 'folder') {
+                if (targetFolder === src || targetFolder.startsWith(src + '/')) return;
+                const newPath = `${targetFolder}/${src.split('/').pop()}`;
+                if (newPath === src) return;
+                isAnon()
+                    ? showToast('Folder move not supported in sandbox mode', 'error')
+                    : _moveFolderGitHub(src, newPath);
+            } else {
+                const newPath = `${targetFolder}/${src.split('/').pop()}`;
+                if (newPath === src) return;
+                isAnon()
+                    ? (typeof sandboxMoveFile === 'function' && sandboxMoveFile(src, newPath))
+                    : moveFileGitHub(src, newPath);
+            }
+        } else if (!e.target.closest('.tree-item')) {
+            // Drop on root
+            if (kind === 'folder') {
+                const name = src.split('/').pop();
+                if (src === name) return;
+                isAnon()
+                    ? showToast('Folder move not supported in sandbox mode', 'error')
+                    : _moveFolderGitHub(src, name);
+            } else {
+                const name = src.split('/').pop();
+                if (src === name) return;
+                isAnon()
+                    ? (typeof sandboxMoveFile === 'function' && sandboxMoveFile(src, name))
+                    : moveFileGitHub(src, name);
+            }
         }
     });
 }
+
+/** @deprecated — use _attachDragDropDelegated via initTreeHandlers() */
+function attachDragDrop() { /* no-op: handled by _attachDragDropDelegated */ }

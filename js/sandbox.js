@@ -32,8 +32,7 @@
     // ── Load sandbox tree into global fileStructure and render ────────────────
 
     window.loadSandboxFiles = function () {
-        // FIX: assign to the `let fileStructure` from state.js, NOT window.fileStructure
-        fileStructure = sbGetFiles();
+        setState('fileStructure', sbGetFiles());
 
         // Show sandbox label in footer
         const footer = document.getElementById('vaultSubtitle');
@@ -64,7 +63,7 @@
         sbSaveFiles(files);
         sandboxSaveContent(path, defaultContent);
 
-        fileStructure = files; // FIX: update the actual let variable
+        setState('fileStructure', files);
         renderFileTree();
 
         // Open immediately
@@ -88,7 +87,7 @@
         files.push({ path, type: 'tree', sha: 'sandbox' });
         sbSaveFiles(files);
 
-        fileStructure = files; // FIX: update the actual let variable
+        setState('fileStructure', files);
         renderFileTree();
         showToast(`Folder "${clean}" created`);
     };
@@ -113,11 +112,11 @@
         // Update path in structure
         files[idx] = { ...files[idx], path: newPath };
         sbSaveFiles(files);
-        fileStructure = files; // FIX: update the actual let variable
+        setState('fileStructure', files);
 
         // Update currentFile reference if open
         if (currentFile === oldPath) {
-            currentFile = newPath;
+            setState('currentFile', newPath);
         }
 
         renderFileTree();
@@ -145,8 +144,8 @@
         }
 
         fileCache.set(path, { fileName, folderPath, html, raw: content, sha: 'sandbox' });
-        currentFile    = path;    // FIX: use let var from state.js
-        currentFileSha = 'sandbox';
+        setState('currentFile', path);
+        setState('currentFileSha', 'sandbox');
 
         displayContent(fileName, folderPath, html);
     }

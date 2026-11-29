@@ -1,93 +1,129 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// GRAPH.JS — D3 link graph view (note connections visualisation)
+// GRAPH.JS — D3 link graph view rendered inside a tab
 // Depends on: state.js, github.js (getGithubAPI, authHeaders, decodeBase64UTF8)
-//             renderer.js (displayContent)
+//             tabs.js (openFileInTab, tabs, activeTabId, genTabId, renderTabBar)
 // External:   d3 v7
 // ═══════════════════════════════════════════════════════════════════════════════
 
 let graphSimulation = null;
 
-// ── Open / Close ──────────────────────────────────────────────────────────────
+// ── Open ──────────────────────────────────────────────────────────────────────
 
 /**
- * Opens the graph panel and pre-loads link data for all markdown files.
- * Files already in linkCache are skipped for speed.
+ * Opens the graph in a tab. If a graph tab already exists, switches to it.
  */
 async function openGraph() {
-    const panel = document.getElementById('graphPanel');
-    panel.classList.add('open');
-    document.getElementById('graphLoading').style.display = 'flex';
-    document.getElementById('graphSubtitle').textContent  = 'Loading notes...';
-
-    const api     = getGithubAPI();
-    const mdFiles = fileStructure.filter(i => i.type === 'blob' && isMarkdown(i.path));
-
-    let loaded = 0;
-    const total = mdFiles.length;
-
-    for (const f of mdFiles) {
-        if (!linkCache.has(f.path)) {
-            try {
-                const res = await fetch(`${api}/contents/${f.path}?_=${Date.now()}`, { headers: authHeaders() });
-                if (res.ok) {
-                    const data  = await res.json();
-                    const md    = decodeBase64UTF8(data.content);
-                    const sha   = data.sha;
-                    const links = [];
-                    const re    = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
-                    let m;
-                    while ((m = re.exec(md)) !== null) links.push(m[1].trim());
-                    linkCache.set(f.path, links);
-
-                    // Pre-populate file cache as a side-effect
-                    if (!fileCache.has(f.path)) {
-                        const fileName   = f.path.split('/').pop();
-                        const folderPath = f.path.split('/').slice(0, -1).join(' / ');
-                        const processed  = md.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
-                            const [lp, dt] = link.split('|');
-                            return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt || lp).trim()}</a>`;
-                        });
-                        fileCache.set(f.path, {
-                            fileName, folderPath,
-                            html: `<div class="markdown-content">${marked.parse(processed)}</div>`,
-                            raw: md, sha,
-                        });
-                    }
-                }
-            } catch (_) { /* skip unreadable files silently */ }
-        }
-        loaded++;
-        document.getElementById('graphSubtitle').textContent = `Loading... ${loaded}/${total}`;
+    // Reuse existing graph tab if open
+    const existing = tabs.find(t => t.path === '__graph__');
+    if (existing) {
+        switchTab(existing.id);
+        return;
     }
-
-    document.getElementById('graphLoading').style.display = 'none';
-    renderGraph(mdFiles);
+    // Create new graph tab
+    const id = genTabId();
+    tabs.push({ id, path: '__graph__', scrollTop: 0 });
+    notifyState('tabs');
+    setState('activeTabId', id);
+    renderTabBar();
+    await showGraphInTab();
 }
 
 function closeGraph() {
-    document.getElementById('graphPanel').classList.remove('open');
-    if (graphSimulation) {
-        graphSimulation.stop();
-        graphSimulation = null;
+    const graphTab = tabs.find(t => t.path === '__graph__');
+    if (graphTab) closeTab(graphTab.id);
+    if (graphSimulation) { graphSimulation.stop(); graphSimulation = null; }
+}
+
+// ── Show graph inside the active tab's contentArea ───────────────────────────
+
+async function showGraphInTab() {
+    const contentArea = document.getElementById('contentArea');
+    if (!contentArea) return;
+
+    // Update nav breadcrumb
+    const fp = document.getElementById('navFilepath');
+    if (fp) fp.innerHTML = `<span class="nav-fname">Graph View</span>`;
+
+    // Stop any running simulation first
+    if (graphSimulation) { graphSimulation.stop(); graphSimulation = null; }
+
+    // Render skeleton immediately so the tab looks alive
+    contentArea.innerHTML = `
+        <div class="graph-tab-wrap">
+            <svg id="graphTabSvg"></svg>
+            <div class="graph-loading" id="graphTabLoading">
+                <div class="spinner"></div>
+                <span>Building connections…</span>
+            </div>
+        </div>`;
+
+    // If no file structure loaded yet, just render empty graph
+    const api = typeof getGithubAPI === 'function' ? getGithubAPI() : null;
+    const mdFiles = (fileStructure || []).filter(i => i.type === 'blob' && isMarkdown(i.path));
+
+    if (api && mdFiles.length > 0) {
+        const total = mdFiles.length;
+        let   loaded = 0;
+
+        for (const f of mdFiles) {
+            if (!linkCache.has(f.path)) {
+                try {
+                    const res = await fetch(`${api}/contents/${f.path}?_=${Date.now()}`, { headers: authHeaders() });
+                    if (res.ok) {
+                        const data  = await res.json();
+                        const md    = decodeBase64UTF8(data.content);
+                        const sha   = data.sha;
+                        const links = [];
+                        const re    = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
+                        let m;
+                        while ((m = re.exec(md)) !== null) links.push(m[1].trim());
+                        linkCache.set(f.path, links);
+
+                        if (!fileCache.has(f.path)) {
+                            const fileName   = f.path.split('/').pop();
+                            const folderPath = f.path.split('/').slice(0, -1).join(' / ');
+                            const processed  = md.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
+                                const [lp, dt] = link.split('|');
+                                return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt || lp).trim()}</a>`;
+                            });
+                            fileCache.set(f.path, {
+                                fileName, folderPath,
+                                html: `<div class="markdown-content">${marked.parse(processed)}</div>`,
+                                raw: md, sha,
+                            });
+                        }
+                    }
+                } catch (_) { /* skip */ }
+            }
+            loaded++;
+            const sub = document.getElementById('graphSubtitle');
+            if (sub) sub.textContent = `Loading… ${loaded}/${total}`;
+        }
     }
-    d3.select('#graphSvg').selectAll('*').remove();
+
+    const loading = document.getElementById('graphTabLoading');
+    if (loading) loading.style.display = 'none';
+
+    renderGraph(mdFiles);
 }
 
 // ── Render ────────────────────────────────────────────────────────────────────
 
 function renderGraph(mdFiles) {
-    const svg = d3.select('#graphSvg');
-    const W   = svg.node().clientWidth  || window.innerWidth;
-    const H   = svg.node().clientHeight || window.innerHeight - 52;
+    const svgEl = document.getElementById('graphTabSvg');
+    if (!svgEl) return;
+
+    const svg = d3.select(svgEl);
+    const W   = svgEl.clientWidth  || 800;
+    const H   = svgEl.clientHeight || 600;
     svg.selectAll('*').remove();
 
-    // Map lowercase note-name → file path for link resolution
+    // Map lowercase note-name → file path
     const nameToPath = {};
     mdFiles.forEach(f => {
         nameToPath[f.path.split('/').pop().replace(/\.(md|markdown)$/i, '').toLowerCase()] = f.path;
     });
 
-    // Nodes
     const nodes = mdFiles.map(f => ({
         id:        f.path,
         isCurrent: f.path === currentFile,
@@ -102,10 +138,7 @@ function renderGraph(mdFiles) {
             const targetPath = nameToPath[name.toLowerCase()];
             if (targetPath && targetPath !== sourcePath) {
                 const key = [sourcePath, targetPath].sort().join('→');
-                if (!seen.has(key)) {
-                    seen.add(key);
-                    links.push({ source: sourcePath, target: targetPath });
-                }
+                if (!seen.has(key)) { seen.add(key); links.push({ source: sourcePath, target: targetPath }); }
             }
         });
     });
@@ -124,19 +157,15 @@ function renderGraph(mdFiles) {
     folders.forEach((folder, i) => { colorMap[folder] = palette[i % palette.length]; });
     const nodeColor = d => colorMap[d.id.split('/').slice(0, -1).join('/')] || '#7c6af7';
 
-    // SVG setup with pan/zoom
+    // Pan/zoom
     const g = svg.append('g');
-    svg.call(
-        d3.zoom().scaleExtent([0.1, 4]).on('zoom', e => g.attr('transform', e.transform))
-    );
+    svg.call(d3.zoom().scaleExtent([0.1, 4]).on('zoom', e => g.attr('transform', e.transform)));
 
-    // Links
     const linkSel = g.append('g')
         .selectAll('line').data(links).join('line')
         .attr('class', 'graph-link')
         .attr('stroke-width', 1);
 
-    // Nodes
     const nodeSel = g.append('g')
         .selectAll('g').data(nodes).join('g')
         .attr('class', 'graph-node')
@@ -145,7 +174,8 @@ function renderGraph(mdFiles) {
             .on('drag',  (e, d) => { d.fx = e.x; d.fy = e.y; })
             .on('end',   (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; })
         )
-        .on('click', (_, d) => { closeGraph(); openFileInTab(d.id); });
+        // Click opens file in a NEW tab — graph tab stays open
+        .on('click', (_, d) => openFileInTab(d.id, true));
 
     nodeSel.append('circle')
         .attr('r',            d => 4 + Math.sqrt((degree[d.id] || 0)) * 2)
@@ -161,7 +191,6 @@ function renderGraph(mdFiles) {
         .attr('text-anchor', 'middle')
         .text(d => d.name);
 
-    // Force simulation
     const sim = d3.forceSimulation(nodes)
         .force('link',      d3.forceLink(links).id(d => d.id).distance(100).strength(0.35))
         .force('charge',    d3.forceManyBody().strength(-220))
@@ -169,14 +198,18 @@ function renderGraph(mdFiles) {
         .force('collision', d3.forceCollide(d => 10 + Math.sqrt((degree[d.id] || 0)) * 2.5))
         .on('tick', () => {
             linkSel
-                .attr('x1', d => d.source.x)
-                .attr('y1', d => d.source.y)
-                .attr('x2', d => d.target.x)
-                .attr('y2', d => d.target.y);
+                .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+                .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
             nodeSel.attr('transform', d => `translate(${d.x},${d.y})`);
         });
 
     graphSimulation = sim;
-    document.getElementById('graphSubtitle').textContent =
-        `${nodes.length} notes · ${links.length} connections`;
+
+    // Update status bar with graph stats
+    const statusLinks = document.getElementById('statusLinksText');
+    const statusWords = document.getElementById('statusWordsText');
+    if (statusLinks) statusLinks.textContent = `${nodes.length} notes`;
+    if (statusWords) statusWords.textContent = `${links.length} connections`;
+
+
 }

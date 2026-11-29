@@ -1411,6 +1411,136 @@ function finalizeAiReply(turn, out, targetFilePath) {
 
 // ── Send message ──────────────────────────────────────────────
 
+// ── Agent mode: file management through tool calls (ported from the local version) ──
+// Creating a note stays with <leaf-create> (confirm button). The agent handles what tags
+// cannot do: delete, rename, move, copy, folders, listing.
+
+const AI_AGENT_RE = /удали|удалить|переименуй|переименовать|перемести|переместить|скопируй|скопировать|сделай папку|создай папку|новая папка|покажи файлы|список файлов|реорганизуй|(delete|remove|rename|move|copy)\s+(the\s+|this\s+|my\s+)?(file|note|folder|directory)s?|(create|make|add)\s+(a\s+|new\s+)?(folder|directory)|list\s+(all\s+)?(files|notes)|show\s+(all\s+)?files|organi[sz]e|restructure/i;
+
+function isAgentIntent(msg) {
+    return typeof AGENT_TOOLS !== 'undefined' && typeof executeAgentTool === 'function' && AI_AGENT_RE.test(msg);
+}
+
+function buildAgentSystemPrompt() {
+    const fs = (typeof fileStructure !== 'undefined' && fileStructure.length) ? fileStructure : [];
+    const fileList = fs.length
+        ? fs.map(i => (i.type === 'tree' ? `📁 ${i.path}/` : `📄 ${i.path}`)).join('\n')
+        : '(repository is empty)';
+
+    let p = `You are a file management agent inside Leaf, a Markdown note editor backed by GitHub.\n\n`;
+    p += `CRITICAL RULES — follow them without exception:\n`;
+    p += `1. You MUST call a tool for EVERY file operation. NEVER answer with plain text when the user wants to create a folder, delete, rename, move, copy or list files.\n`;
+    p += `2. Do NOT describe what you would do — actually DO it by calling the provided tools.\n`;
+    p += `3. Do NOT write file content in your reply text — put it inside the tool call.\n`;
+    p += `4. When several operations are needed, call the tools one by one.\n`;
+    p += `5. After all tools complete, reply with a SHORT confirmation (1-2 sentences).\n`;
+    p += `6. If the user writes in Russian, still use tools — language does not affect tool usage.\n\n`;
+    if (typeof currentFile !== 'undefined' && currentFile) p += `Currently open file: ${currentFile}\n\n`;
+    p += `Current repository structure:\n\`\`\`\n${fileList.slice(0, 4000)}\n\`\`\`\n`;
+    return p;
+}
+
+async function agentRequest(messages, toolChoice, signal) {
+    let lastErr = null;
+    for (const model of AI_MODELS) {
+        try {
+            const res = await fetch(AI_ENDPOINT, {
+                method: 'POST',
+                signal,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${getAiKey()}`,
+                    'HTTP-Referer': window.location.origin,
+                    'X-Title': 'Leaf Notes',
+                },
+                body: JSON.stringify({
+                    model, max_tokens: 2000, messages,
+                    tools: AGENT_TOOLS, tool_choice: toolChoice,
+                }),
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                if (res.status === 401) {
+                    localStorage.removeItem('leaf_openrouter_key');
+                    showAiKeyBanner();
+                    throw Object.assign(new Error('Invalid key — re-enter it above.'), { fatal: true });
+                }
+                lastErr = new Error(err.error?.message || `HTTP ${res.status}`);
+                if (res.status === 429) lastErr.message = 'Free model rate limit reached — try again in a minute.';
+                continue;
+            }
+            const data = await res.json();
+            if (data.choices?.[0]?.message) return data;
+            lastErr = new Error('Empty response from the model.');
+        } catch (e) {
+            if (e.name === 'AbortError' || e.fatal) throw e;
+            lastErr = e;
+        }
+    }
+    throw lastErr || new Error('AI request failed.');
+}
+
+async function runAgentTurn(turn, signal) {
+    const messages = [{ role: 'system', content: buildAgentSystemPrompt() }, ...historyForModel()];
+    const MAX_ROUNDS = 8;
+    const done = [];
+    let live = null;
+    const list = () => document.getElementById('aiMessagesList');
+    const ensureLive = () => {
+        if (!live) { live = takeAssistantBubble(); turn.live = live; }
+        return live;
+    };
+
+    try {
+        for (let round = 0; round < MAX_ROUNDS; round++) {
+            const data = await agentRequest(messages, round === 0 ? 'required' : 'auto', signal);
+            const message = data.choices[0].message;
+
+            const asst = { role: 'assistant', content: message.content || '' };
+            if (message.tool_calls?.length) asst.tool_calls = message.tool_calls;
+            messages.push(asst);
+
+            if (!message.tool_calls?.length) {
+                if (round === 0) throw new Error('The model did not run any file action. Rephrase the request or try again.');
+                const reply = cleanReply(message.content) || '✓ Done.';
+                const l = ensureLive();
+                if (typeof finalizeToolGroup === 'function') finalizeToolGroup(l.bubble);
+                const div = document.createElement('div');
+                div.style.marginTop = '8px';
+                div.innerHTML = aiMd(reply);
+                aiHighlight(div);
+                l.bubble.appendChild(div);
+                if (list()) list().scrollTop = list().scrollHeight;
+                aiConversation.push({ role: 'assistant', content: reply });
+                return;
+            }
+
+            const l = ensureLive();
+            for (const tc of message.tool_calls) {
+                const name = tc.function?.name;
+                let args = {};
+                try { args = JSON.parse(tc.function?.arguments || '{}'); } catch {}
+                const card = appendToolCard(l.bubble, name, args);
+                const result = await executeAgentTool(name, args);
+                updateToolCard(card, result.error ? 'error' : 'success', result.message || result.error || '');
+                if (!result.error) done.push(`${name} ${args.path || args.folder_path || args.folder || ''}`.trim());
+                messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result) });
+            }
+            if (list()) list().scrollTop = list().scrollHeight;
+        }
+        // Round limit reached without a final text reply
+        if (live && typeof finalizeToolGroup === 'function') finalizeToolGroup(live.bubble);
+        aiConversation.push({ role: 'assistant', content: done.length ? `Done: ${done.join('; ')}` : 'Stopped after too many steps.' });
+    } catch (err) {
+        removeAiTyping();
+        if (live && typeof finalizeToolGroup === 'function') finalizeToolGroup(live.bubble);
+        if (done.length) aiConversation.push({ role: 'assistant', content: `Done before the error: ${done.join('; ')}` });
+        else if (aiConversation.at(-1)?.role === 'user') aiConversation.pop();
+        if (err.name === 'AbortError') showToast('Stopped');
+        else appendAiMessage('error', err.message);
+    }
+}
+
 async function sendAiMessage(ev) {
     const ta = document.getElementById('aiTextarea');
 
@@ -1439,6 +1569,7 @@ async function sendAiMessage(ev) {
     appendAiTyping();
 
     try {
+        if (isAgentIntent(msg)) { await runAgentTurn(turn, aiAbort.signal); return; }
         const out = await runAiTurn(turn, aiAbort.signal);
         finalizeAiReply(turn, out, targetFilePath);
     } catch (err) {

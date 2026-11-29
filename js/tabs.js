@@ -14,11 +14,12 @@ function genTabId() {
 
 /** Called once on DOMContentLoaded to create the initial empty tab. */
 function initTabs() {
-    tabs = [];
-    activeTabId = null;
+    setState('tabs', []);
+    setState('activeTabId', null);
     const id = genTabId();
     tabs.push({ id, path: null, scrollTop: 0 });
-    activeTabId = id;
+    notifyState('tabs');
+    setState('activeTabId', id);
     renderTabBar();
 }
 
@@ -27,7 +28,8 @@ function initTabs() {
 function createNewTab() {
     const id = genTabId();
     tabs.push({ id, path: null, scrollTop: 0 });
-    activeTabId = id;
+    notifyState('tabs');
+    setState('activeTabId', id);
     renderTabBar();
     showEmptyTab();
 }
@@ -46,18 +48,26 @@ function openFileInTab(path, newTab = false) {
 
     if (isEditMode) cancelEdit();
 
+    // If the current active tab is a graph tab, always open files in a new tab
+    if (!newTab) {
+        const activeTab = tabs.find(t => t.id === activeTabId);
+        if (activeTab && activeTab.path === '__graph__') newTab = true;
+    }
+
     if (newTab) {
         const id = genTabId();
         tabs.push({ id, path, scrollTop: 0 });
-        activeTabId = id;
+        notifyState('tabs');
+        setState('activeTabId', id);
     } else {
         if (tabs.length === 0) {
             const id = genTabId();
             tabs.push({ id, path, scrollTop: 0 });
-            activeTabId = id;
+            notifyState('tabs');
+            setState('activeTabId', id);
         } else {
             const active = tabs.find(t => t.id === activeTabId);
-            if (active) active.path = path;
+            if (active) { active.path = path; notifyState('tabs'); }
         }
     }
 
@@ -75,6 +85,14 @@ function switchTab(tabId) {
         if (content !== null) AS.save(currentFile, content);
     }
 
+    // Stop graph simulation when leaving a graph tab
+    const leavingTab = tabs.find(t => t.id === activeTabId);
+    if (leavingTab && leavingTab.path === '__graph__') {
+        if (typeof graphSimulation !== 'undefined' && graphSimulation) {
+            graphSimulation.stop();
+        }
+    }
+
     // Remember scroll position of the tab we're leaving
     if (activeTabId) {
         const body = document.querySelector('.content-body');
@@ -82,11 +100,14 @@ function switchTab(tabId) {
         if (cur && body) cur.scrollTop = body.scrollTop;
     }
 
-    activeTabId = tabId;
+    setState('activeTabId', tabId);
     renderTabBar();
 
     const tab = tabs.find(t => t.id === tabId);
-    if (tab && tab.path) {
+    if (tab && tab.path === '__graph__') {
+        // Restore graph view
+        if (typeof showGraphInTab === 'function') showGraphInTab();
+    } else if (tab && tab.path) {
         loadFile(tab.path);
     } else {
         showEmptyTab();
@@ -98,6 +119,7 @@ function closeTab(tabId) {
     const idx = tabs.findIndex(t => t.id === tabId);
     if (idx === -1) return;
     tabs.splice(idx, 1);
+    notifyState('tabs');
 
     if (tabs.length === 0) { createNewTab(); return; }
 
@@ -114,13 +136,17 @@ function renderTabBar() {
     const list = document.getElementById('tabList');
     if (!list) return;
 
-    // Save the + button before clearing innerHTML
     const addBtn = document.getElementById('tabNewBtn');
 
     list.innerHTML = tabs.map(tab => {
-        const name     = tab.path
-            ? tab.path.split('/').pop().replace(/\.(md|markdown)$/i, '')
-            : 'New tab';
+        let name;
+        if (tab.path === '__graph__') {
+            name = '⬡ Graph';
+        } else {
+            name = tab.path
+                ? tab.path.split('/').pop().replace(/\.(md|markdown)$/i, '')
+                : 'New tab';
+        }
         const isActive = tab.id === activeTabId;
         return `
             <div class="tab-item ${isActive ? 'active' : ''}" data-tab="${tab.id}">
@@ -129,7 +155,6 @@ function renderTabBar() {
             </div>`;
     }).join('');
 
-    // Restore the + button at the end of the tab list
     if (addBtn) list.appendChild(addBtn);
 
     // Click handlers
@@ -153,9 +178,9 @@ function renderTabBar() {
 // ── Empty Tab UI ──────────────────────────────────────────────────────────────
 
 function showEmptyTab() {
-    isEditMode     = false;
-    currentFile    = null;
-    currentFileSha = null;
+    setState('isEditMode', false);
+    setState('currentFile', null);
+    setState('currentFileSha', null);
     setEditButtons(false);
 
     const fp = document.getElementById('navFilepath');

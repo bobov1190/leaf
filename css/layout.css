@@ -169,14 +169,11 @@
 }
 .tree-item.folder:first-child { margin-top: 2px; }
 .chevron-icon {
-  width: 10px; height: 10px;
-  flex-shrink: 0;
-  opacity: .35;
-  transition: transform var(--t);
+  display: none;
 }
 .chevron-icon.open { transform: rotate(90deg); }
 .folder-children.collapsed { display: none; }
-.tree-icon { width: 13px; height: 13px; flex-shrink: 0; opacity: .45; }
+.tree-icon { width: 13px; height: 13px; flex-shrink: 0; opacity: .7; }
 .tree-item.active .tree-icon { opacity: .75; }
 
 /* ── Sidebar Toggle ───────────────────────────────── */
@@ -343,13 +340,31 @@
 /* ── Content Body ─────────────────────────────────── */
 .content-body {
   flex: 1;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 48px 28px 48px;
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 .content-body:has(.le-wrap),
 .content-body:has(.le-wrap-code) {
   padding: 24px 24px 0;
+}
+
+/* contentArea is the actual scroll container for static content */
+#contentArea {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* When CodeMirror live editor or graph tab is active, contentArea must NOT scroll */
+#contentArea:has(.le-wrap),
+#contentArea:has(.le-wrap-code),
+#contentArea:has(.graph-tab-wrap) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ── Status Bar ───────────────────────────────────── */
@@ -481,7 +496,107 @@
     cursor: grabbing;
 }
 
-.tree-item.file[draggable="true"] {
+/* ── Create (+) Dropdown ──────────────────────────── */
+.create-dropdown-wrap {
+  position: relative;
+}
+
+.create-main-btn {
+  position: relative;
+}
+.create-main-btn.open {
+  background: var(--hover-bg);
+  color: var(--accent-text);
+}
+
+.create-dropdown {
+  display: none;
+  position: fixed;
+  min-width: 170px;
+  background: var(--surface2);
+  border: 1px solid var(--border-med);
+  border-radius: var(--r-lg);
+  padding: 4px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.5);
+  z-index: 9000;
+  animation: fadeUp .13s ease;
+}
+.create-dropdown.show { display: block; }
+
+.create-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  background: none;
+  border-radius: var(--r);
+  color: var(--text-dim);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all var(--t);
+  text-align: left;
+}
+.create-dropdown-item:hover { background: var(--hover-bg); color: var(--text); }
+.create-dropdown-item svg { width: 14px; height: 14px; flex-shrink: 0; }
+.create-dropdown-item span { flex: 1; }
+.create-dropdown-item kbd {
+  font-size: 10px;
+  background: rgba(255,255,255,.07);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 5px;
+  color: var(--text-muted);
+  font-family: 'JetBrains Mono', monospace;
+}
+.create-dropdown-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 3px 4px;
+}
+
+/* ── Focus Mode ───────────────────────────────────── */
+.focus-exit-btn {
+  display: none;
+  position: fixed;
+  top: 16px;
+  right: 20px;
+  z-index: 9000;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  background: rgba(26,27,30,.85);
+  border: 1px solid var(--border-med);
+  border-radius: 20px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: all .2s;
+}
+.focus-exit-btn:hover { color: var(--text); border-color: var(--accent); }
+
+body.focus-mode .focus-exit-btn { display: flex; }
+body.focus-mode .sidebar         { width: 0 !important; min-width: 0 !important; border-right: none; }
+body.focus-mode .sidebar-toggle  { display: none; }
+body.focus-mode .tab-bar         { display: none; }
+body.focus-mode .content-nav     { display: none; }
+body.focus-mode .status-bar      { display: none; }
+body.focus-mode .ai-panel        { display: none !important; }
+body.focus-mode .ai-panel-toggle { display: none; }
+body.focus-mode .content-body    { height: 100vh; }
+body.focus-mode #contentArea     { padding: 60px max(80px, 12vw); }
+body.focus-mode .CodeMirror      { font-size: 16px !important; line-height: 1.9 !important; }
+body.focus-mode .markdown-content { max-width: 720px; font-size: 16px; line-height: 1.9; }
+
+/* smooth transition into focus */
+.sidebar, .tab-bar, .content-nav, .status-bar {
+  transition: all .25s ease;
+}
+.tree-item.file:active {
     cursor: grab;
 }
 

@@ -1,6 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// Firebase Configuration
+// Firebase Configuration — modular SDK v9 (no -compat)
 // ═══════════════════════════════════════════════════════════════════════════════
+
+import { initializeApp }              from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js';
+import { getAuth, GithubAuthProvider } from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDPTQBMoOiG2jlQ46j0f-lIQVBydeCFcsQ",
@@ -12,25 +16,20 @@ const firebaseConfig = {
   measurementId: "G-TJT1FS7NC2"
 };
 
-// Инициализация Firebase
-const app = firebase.initializeApp(firebaseConfig);
+const app = initializeApp(firebaseConfig);
 
-// Инициализация сервисов
-const auth = firebase.auth();
-const db = firebase.firestore();
+const auth           = getAuth(app);
+const db             = initializeFirestore(app, {
+    cache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+});
+const githubProvider = new GithubAuthProvider();
+githubProvider.addScope('repo');
 
-// GitHub провайдер с repo scope — токен будет получен автоматически при логине
-const githubProvider = new firebase.auth.GithubAuthProvider();
-githubProvider.addScope('repo'); // доступ на чтение и запись репозиториев
+// Expose as globals so non-module scripts can still access them if needed
+window._firebaseAuth     = auth;
+window._firebaseDb       = db;
+window._githubProvider   = githubProvider;
 
-// Настройка Firestore для работы офлайн
-db.enablePersistence()
-  .catch((err) => {
-    if (err.code === 'failed-precondition') {
-      console.log('Persistence failed: Multiple tabs open');
-    } else if (err.code === 'unimplemented') {
-      console.log('Persistence not available in this browser');
-    }
-  });
+export { auth, db, githubProvider };
 
-console.log('🔥 Firebase initialized successfully!');
+console.log('🔥 Firebase initialized (modular v9)');

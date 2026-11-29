@@ -1,0 +1,98 @@
+/* ═══════════════════════════════════════════════════════════════
+   AI-AGENT.CSS — Tool-action cards displayed in the AI chat
+   ═══════════════════════════════════════════════════════════════ */
+
+.agent-tool-card {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    margin: 2px 0;
+    border-radius: 6px;
+    font-size: 12px;
+    background: var(--bg-secondary, #2a2b2e);
+    border: 1px solid var(--border, #3a3b3e);
+    transition: border-color .2s;
+    flex-wrap: nowrap;
+    overflow: hidden;
+}
+
+.agent-tool-running { border-color: #4a90d9; background: rgba(74,144,217,.07); }
+.agent-tool-success { border-color: #3fb950; background: rgba(63,185,80,.07); }
+.agent-tool-error   { border-color: #f85149; background: rgba(248,81,73,.07); }
+
+.agent-tool-icon { font-size: 13px; flex-shrink: 0; }
+
+.agent-tool-label {
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--text-primary, #e0e0e0);
+    flex-shrink: 0;
+    font-family: var(--font-sans, 'IBM Plex Sans', sans-serif);
+}
+
+.agent-tool-args {
+    color: var(--text-secondary, #a0a0a0);
+    background: transparent;
+    padding: 0;
+    font-size: 11px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono, 'JetBrains Mono', monospace);
+}
+
+.agent-tool-status {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    flex-shrink: 0;
+    font-family: var(--font-sans, 'IBM Plex Sans', sans-serif);
+}
+
+.agent-tool-success .agent-tool-status { color: #3fb950; }
+.agent-tool-error   .agent-tool-status { color: #f85149; }
+.agent-tool-running .agent-tool-status { color: #4a90d9; }
+
+.agent-tool-result {
+    color: var(--text-secondary, #a0a0a0);
+    font-size: 11px;
+    font-family: var(--font-sans, 'IBM Plex Sans', sans-serif);
+}
+
+.agent-spinner {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid #4a90d9;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: agent-spin .6s linear infinite;
+    flex-shrink: 0;
+}
+
+@keyframes agent-spin { to { transform: rotate(360deg); } }
+
+/* ── Tool group container ─────────────────────────────────────── */
+.agent-tool-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 4px 0;
+    padding: 6px 8px;
+    border-left: 2px solid rgba(124,106,247,.4);
+    border-radius: 0 6px 6px 0;
+    background: rgba(124,106,247,.04);
+}
+
+.agent-tool-group-label {
+    font-size: 11px;
+    color: var(--text-tertiary, #666);
+    font-family: var(--font-sans, 'IBM Plex Sans', sans-serif);
+    margin-bottom: 2px;
+    font-style: italic;
+}

@@ -1,28 +1,30 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // FIRESTORE.JS — Firestore operations: vaults, GitHub token, user preferences
-// Depends on: firebase-config.js (db), state.js (currentUser, collapsedFolders)
-//             github.js (saveTokenLocally, updateTokenStatus, loadRepository, showNoTokenBanner)
-//             ui.js (showToast, updateVaultDisplay, showNoVaultsMessage)
+// Modular Firebase v9 API — no -compat
 // ═══════════════════════════════════════════════════════════════════════════════
+
+import { db } from './firebase-config.js';
+import {
+    collection, doc,
+    getDocs, getDoc, addDoc, setDoc, deleteDoc,
+    query, orderBy,
+    serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js';
 
 // ── Bootstrap: load everything for the signed-in user ────────────────────────
 
 async function loadUserData() {
     if (!currentUser) return;
-    // FIX: anonymous users have no Firestore data — skip entirely to avoid
-    // showNoVaultsMessage() overwriting the sandbox file tree
     if (currentUser.isAnonymous) return;
 
+    if (typeof loadTokenToMemory === 'function') await loadTokenToMemory();
+
     try {
-        const vaultsSnap = await db.collection('users')
-            .doc(currentUser.uid)
-            .collection('vaults')
-            .orderBy('createdAt', 'desc')
-            .get();
+        const vaultsRef  = collection(db, 'users', currentUser.uid, 'vaults');
+        const vaultsSnap = await getDocs(query(vaultsRef, orderBy('createdAt', 'desc')));
 
         if (vaultsSnap.empty) {
             updateVaultDisplay(null);
-            // Новый пользователь — автоматически создаём leafrepo и мигрируем sandbox
             if (typeof autoSetupLeafRepo === 'function') {
                 autoSetupLeafRepo();
             } else {
@@ -31,13 +33,13 @@ async function loadUserData() {
             return;
         }
 
-        // Determine which vault was last active
-        const userDoc       = await db.collection('users').doc(currentUser.uid).get();
-        const activeVaultId = userDoc.data()?.activeVaultId;
+        const userDocRef  = doc(db, 'users', currentUser.uid);
+        const userDocSnap = await getDoc(userDocRef);
+        const activeVaultId = userDocSnap.data()?.activeVaultId;
 
         let activeVault = null;
         if (activeVaultId) {
-            const vaultDoc = vaultsSnap.docs.find(doc => doc.id === activeVaultId);
+            const vaultDoc = vaultsSnap.docs.find(d => d.id === activeVaultId);
             activeVault = vaultDoc ? { id: vaultDoc.id, ...vaultDoc.data() } : null;
         }
 
@@ -49,10 +51,9 @@ async function loadUserData() {
 
         updateVaultDisplay(activeVault);
 
-        // Restore GitHub token from Firestore (also kept in localStorage for speed)
-        const githubToken = userDoc.data()?.githubToken;
+        const githubToken = userDocSnap.data()?.githubToken;
         if (githubToken) {
-            saveTokenLocally(githubToken);
+            await saveTokenLocally(githubToken);
             updateTokenStatus();
             loadRepository();
         } else {
@@ -70,12 +71,9 @@ async function loadUserData() {
 async function getVaults() {
     if (!currentUser) return [];
     try {
-        const snapshot = await db.collection('users')
-            .doc(currentUser.uid)
-            .collection('vaults')
-            .orderBy('createdAt', 'desc')
-            .get();
-        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const vaultsRef  = collection(db, 'users', currentUser.uid, 'vaults');
+        const snapshot   = await getDocs(query(vaultsRef, orderBy('createdAt', 'desc')));
+        return snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
     } catch (error) {
         console.error('Error getting vaults:', error);
         return [];
@@ -87,13 +85,11 @@ async function addVault(owner, repo, name) {
     try {
         const vaultData = {
             owner, repo, name,
-            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
         };
-        const docRef = await db.collection('users')
-            .doc(currentUser.uid)
-            .collection('vaults')
-            .add(vaultData);
+        const vaultsRef = collection(db, 'users', currentUser.uid, 'vaults');
+        const docRef    = await addDoc(vaultsRef, vaultData);
         showToast(`${owner}/${repo} добавлен ✓`);
         return { id: docRef.id, ...vaultData };
     } catch (error) {
@@ -106,11 +102,7 @@ async function addVault(owner, repo, name) {
 async function deleteVault(vaultId) {
     if (!currentUser) return;
     try {
-        await db.collection('users')
-            .doc(currentUser.uid)
-            .collection('vaults')
-            .doc(vaultId)
-            .delete();
+        await deleteDoc(doc(db, 'users', currentUser.uid, 'vaults', vaultId));
         showToast('Репозиторий удалён');
     } catch (error) {
         console.error('Error deleting vault:', error);
@@ -121,9 +113,7 @@ async function deleteVault(vaultId) {
 async function setActiveVault(vaultId) {
     if (!currentUser) return;
     try {
-        await db.collection('users')
-            .doc(currentUser.uid)
-            .set({ activeVaultId: vaultId }, { merge: true });
+        await setDoc(doc(db, 'users', currentUser.uid), { activeVaultId: vaultId }, { merge: true });
     } catch (error) {
         console.error('Error setting active vault:', error);
     }
@@ -132,15 +122,11 @@ async function setActiveVault(vaultId) {
 async function getActiveVault() {
     if (!currentUser) return null;
     try {
-        const userDoc = await db.collection('users').doc(currentUser.uid).get();
-        const activeVaultId = userDoc.data()?.activeVaultId;
+        const userDocSnap = await getDoc(doc(db, 'users', currentUser.uid));
+        const activeVaultId = userDocSnap.data()?.activeVaultId;
         if (!activeVaultId) return null;
-        const vaultDoc = await db.collection('users')
-            .doc(currentUser.uid)
-            .collection('vaults')
-            .doc(activeVaultId)
-            .get();
-        return vaultDoc.exists ? { id: vaultDoc.id, ...vaultDoc.data() } : null;
+        const vaultSnap = await getDoc(doc(db, 'users', currentUser.uid, 'vaults', activeVaultId));
+        return vaultSnap.exists() ? { id: vaultSnap.id, ...vaultSnap.data() } : null;
     } catch (error) {
         console.error('Error getting active vault:', error);
         return null;
@@ -152,10 +138,8 @@ async function getActiveVault() {
 async function saveGithubToken(token) {
     if (!currentUser) return;
     try {
-        await db.collection('users')
-            .doc(currentUser.uid)
-            .set({ githubToken: token }, { merge: true });
-        saveTokenLocally(token);
+        await setDoc(doc(db, 'users', currentUser.uid), { githubToken: token }, { merge: true });
+        await saveTokenLocally(token);
         updateTokenStatus();
     } catch (error) {
         console.error('Error saving GitHub token:', error);
@@ -164,12 +148,12 @@ async function saveGithubToken(token) {
 }
 
 async function getGithubToken() {
-    const localToken = localStorage.getItem('github_token');
-    if (localToken) return localToken;
+    const memToken = typeof getTokenLocally === 'function' ? getTokenLocally() : '';
+    if (memToken) return memToken;
     if (!currentUser) return null;
     try {
-        const userDoc = await db.collection('users').doc(currentUser.uid).get();
-        return userDoc.data()?.githubToken || null;
+        const userDocSnap = await getDoc(doc(db, 'users', currentUser.uid));
+        return userDocSnap.data()?.githubToken || null;
     } catch (error) {
         console.error('Error getting GitHub token:', error);
         return null;
@@ -181,10 +165,38 @@ async function getGithubToken() {
 async function saveCollapsedState() {
     if (!currentUser) return;
     try {
-        await db.collection('users')
-            .doc(currentUser.uid)
-            .set({ collapsedFolders: [...collapsedFolders] }, { merge: true });
+        await setDoc(
+            doc(db, 'users', currentUser.uid),
+            { collapsedFolders: [...collapsedFolders] },
+            { merge: true }
+        );
     } catch (error) {
         console.error('Error saving collapsed state:', error);
     }
 }
+
+// ── Collapsed Folder Load ─────────────────────────────────────────────────────
+
+async function loadCollapsedState() {
+    if (!currentUser) return;
+    try {
+        const userDocSnap = await getDoc(doc(db, 'users', currentUser.uid));
+        const savedState  = userDocSnap.data()?.collapsedFolders || [];
+        collapsedFolders  = new Set(savedState);
+        notifyState('collapsedFolders');
+    } catch (e) {
+        console.error('Error loading collapsed state:', e);
+    }
+}
+
+// ── Expose to global scope for non-module scripts ─────────────────────────────
+window.loadUserData       = loadUserData;
+window.getVaults          = getVaults;
+window.addVault           = addVault;
+window.deleteVault        = deleteVault;
+window.setActiveVault     = setActiveVault;
+window.getActiveVault     = getActiveVault;
+window.saveGithubToken    = saveGithubToken;
+window.getGithubToken     = getGithubToken;
+window.saveCollapsedState = saveCollapsedState;
+window.loadCollapsedState = loadCollapsedState;

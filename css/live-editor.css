@@ -20,7 +20,7 @@
     background: transparent;
     color: #c3c5cc;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 14.5px;
+    font-size: var(--editor-font-size, 14.5px);
     line-height: 1.85;
     height: 100%;
     border: none;
@@ -28,7 +28,7 @@
 }
 .le-wrap-code .cm-s-notesld.CodeMirror {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 13.5px;
+    font-size: var(--editor-font-size, 13.5px);
     line-height: 1.7;
     background: #1a1a1a;
     padding: 18px;
@@ -37,12 +37,9 @@
 }
 .CodeMirror-scroll {
     padding-bottom: 40px;
-    overflow: visible !important;
-    height: auto !important;
 }
 .cm-s-notesld.CodeMirror {
-    height: auto;
-    min-height: 100%;
+    height: 100%;
 }
 .cm-s-notesld .CodeMirror-cursor {
     border-left: 2px solid #7c6af7;
@@ -193,93 +190,222 @@
     pointer-events: none;
 }
 
-
-
 /* ════════════════════════════════════════
-   LIVE PREVIEW — rendered blocks
-   (tables, checkboxes, bullets, quotes, hr, code fences)
-   NB: no margins on line classes — CM5 measures line height from the DOM.
+   LIVE PREVIEW WIDGETS
    ════════════════════════════════════════ */
 
-/* Horizontal rule: text is hidden, draw a line through the middle */
-.lp-hr {
-    background: linear-gradient(
-        transparent calc(50% - 1px),
-        #3a3a4a calc(50% - 1px), #3a3a4a calc(50% + 1px),
-        transparent calc(50% + 1px));
-}
-
-/* Blockquote */
-.lp-quote {
-    border-left: 3px solid #6a5fd6;
-    padding-left: 10px;
-    background: rgba(124,106,247,.05);
-}
-
-/* Fenced code blocks */
-.lp-code, .lp-fence {
-    background: rgba(255,255,255,.04);
-    border-left: 2px solid #3a3550;
-    padding-left: 10px;
-}
-.lp-fence { opacity: .55; }
-.lp-code, .lp-code span { color: #c9cbd1 !important; font-style: normal !important; font-weight: 400 !important; }
-
-/* Bullets */
-.lp-bullet {
-    color: #9ece6a;
-    font-weight: 700;
-    display: inline-block;
-}
-
-/* Task checkboxes */
-.lp-checkbox {
-    display: inline-block;
-    width: 15px; height: 15px;
-    box-sizing: border-box;
-    border: 1.5px solid #7c6af7;
-    border-radius: 4px;
-    margin-right: 5px;
-    vertical-align: -2px;
-    cursor: pointer;
-    text-align: center;
-    line-height: 12px;
-    font-size: 11px;
-    color: #fff;
-    user-select: none;
-}
-.lp-checkbox:hover   { background: rgba(124,106,247,.25); }
-.lp-checkbox.checked { background: #7c6af7; }
-.lp-done, .lp-done span { color: #6b6b78 !important; text-decoration: line-through; }
-
-/* Tables */
-.lp-table-wrap {
-    display: inline-block;
-    max-width: 100%;
-    overflow-x: auto;
-    padding: 4px 0;
-    vertical-align: top;
-    cursor: text;
-}
-.lp-table-wrap table { border-collapse: collapse; font-size: .95em; }
-.lp-table-wrap th,
-.lp-table-wrap td {
-    border: 1px solid #33333f;
-    padding: 6px 14px;
-    white-space: normal;
-}
-.lp-table-wrap th { background: #1f1f2b; color: #eaeaeb; font-weight: 600; }
-.lp-table-wrap tbody tr:nth-child(even) td { background: rgba(255,255,255,.025); }
-.lp-table-wrap strong { color: #eaeaeb; }
-.lp-table-wrap em     { color: #bdbebf; }
-.lp-table-wrap del    { color: #666; }
-.lp-table-wrap code {
+/* ── Code fence ── */
+.lp-code-widget {
+    display: block;
+    margin: 4px 0 6px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.1);
     font-family: 'JetBrains Mono', monospace;
-    font-size: 13px;
-    color: #c792ea;
-    background: rgba(255,255,255,.07);
-    padding: 1px 4px;
-    border-radius: 3px;
+    cursor: default;
+    user-select: text;
 }
-.lp-table-wrap .lp-wiki,
-.lp-table-wrap .lp-link { color: #7c6af7; }
+.lp-code-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    background: #1a1b1e;
+    border-bottom: 1px solid rgba(255,255,255,.07);
+}
+.lp-code-badge {
+    font-size: 10.5px;
+    color: #7c6af7;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    font-family: 'JetBrains Mono', monospace;
+}
+.lp-code-copy {
+    background: rgba(255,255,255,.07);
+    border: none;
+    color: rgba(255,255,255,.4);
+    font-size: 10.5px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+    font-family: inherit;
+}
+.lp-code-copy:hover {
+    background: rgba(255,255,255,.13);
+    color: rgba(255,255,255,.75);
+}
+.lp-code-pre {
+    margin: 0 !important;
+    padding: 14px 16px !important;
+    background: #16171a !important;
+    border-radius: 0 !important;
+    border: none !important;
+    overflow-x: auto;
+    font-size: 12.5px !important;
+    line-height: 1.7 !important;
+}
+.lp-code-pre code {
+    background: none !important;
+    padding: 0 !important;
+    border: none !important;
+    color: inherit !important;
+    font-size: inherit !important;
+    font-family: 'JetBrains Mono', monospace !important;
+}
+
+/* ── Table ── */
+.lp-table-wrap {
+    display: block;
+    overflow-x: auto;
+    margin: 4px 0 6px;
+    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,.09);
+}
+.lp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    font-family: 'IBM Plex Sans', sans-serif;
+}
+.lp-table th,
+.lp-table td {
+    border: 1px solid rgba(255,255,255,.08);
+    padding: 6px 12px;
+    color: var(--text-body, #b0b2b8);
+    line-height: 1.5;
+}
+.lp-table th {
+    background: rgba(255,255,255,.04);
+    font-weight: 600;
+    color: var(--text, #e0e0e0);
+    white-space: nowrap;
+}
+.lp-table tr:nth-child(even) td {
+    background: rgba(255,255,255,.02);
+}
+.lp-table code {
+    font-size: 11.5px;
+    background: rgba(255,255,255,.07);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #c792ea;
+    font-family: 'JetBrains Mono', monospace;
+}
+.lp-table a { color: #7c6af7; text-decoration: none; }
+.lp-table a:hover { text-decoration: underline; }
+
+/* ── Task list checkbox ── */
+.lp-task-cb {
+    width: 14px;
+    height: 14px;
+    margin: 0 2px 0 0;
+    cursor: pointer;
+    vertical-align: middle;
+    accent-color: #7c6af7;
+    border-radius: 3px;
+    flex-shrink: 0;
+}
+
+/* ── Callout (Obsidian-style > [!TYPE]) ── */
+.lp-callout {
+    display: block;
+    margin: 4px 0 6px;
+    border-radius: 8px;
+    border-left: 3px solid var(--co, #7c6af7);
+    background: rgba(124,106,247,.07);
+    overflow: hidden;
+    cursor: default;
+}
+/* Per-color background override using color-mix (modern browsers) */
+@supports (background: color-mix(in srgb, red 10%, transparent)) {
+    .lp-callout {
+        background: color-mix(in srgb, var(--co, #7c6af7) 8%, transparent);
+    }
+}
+.lp-callout-header {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 14px 6px;
+    font-weight: 600;
+    color: var(--co, #7c6af7);
+}
+.lp-callout-icon { font-size: 14px; line-height: 1; }
+.lp-callout-title {
+    font-size: 13px;
+    font-family: 'IBM Plex Sans', sans-serif;
+}
+.lp-callout-body {
+    padding: 2px 14px 10px;
+    font-size: 13.5px;
+    color: var(--text-body, #b0b2b8);
+    line-height: 1.65;
+    font-family: 'IBM Plex Sans', sans-serif;
+}
+.lp-callout-body code {
+    font-size: 12px;
+    background: rgba(255,255,255,.07);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #c792ea;
+    font-family: 'JetBrains Mono', monospace;
+}
+
+/* ── Inline image ── */
+.lp-img {
+    max-width: min(100%, 520px);
+    max-height: 280px;
+    border-radius: 6px;
+    display: inline-block;
+    vertical-align: middle;
+    object-fit: contain;
+    border: 1px solid rgba(255,255,255,.08);
+}
+.lp-img-broken {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: rgba(255,255,255,.05);
+    color: var(--text-muted);
+    font-size: 12px;
+    border: 1px dashed rgba(255,255,255,.15);
+}
+
+/* ── Block math (KaTeX) ── */
+.lp-math-block {
+    display: block;
+    text-align: center;
+    padding: 14px 16px;
+    margin: 4px 0 6px;
+    background: rgba(255,255,255,.03);
+    border-radius: 7px;
+    border: 1px solid rgba(255,255,255,.07);
+    overflow-x: auto;
+    cursor: default;
+}
+.lp-math-inline {
+    display: inline-block;
+    vertical-align: middle;
+    padding: 0 2px;
+}
+
+/* ── Mermaid diagram ── */
+.lp-mermaid {
+    display: block;
+    margin: 4px 0 6px;
+    padding: 14px;
+    background: rgba(255,255,255,.02);
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,.08);
+    text-align: center;
+    overflow: auto;
+    color: var(--text-muted);
+    font-size: 13px;
+    cursor: default;
+}
+.lp-mermaid svg {
+    max-width: 100%;
+    border-radius: 4px;
+}
