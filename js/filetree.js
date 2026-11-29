@@ -225,9 +225,9 @@ function showContextMenu(e, path, kind) {
                             if (!api && isAnon) {
                                 raw = typeof sandboxGetContent === 'function' ? sandboxGetContent(path) : '';
                             } else if (api) {
-                                const res  = await fetch(`${api}/contents/${path}?_=${Date.now()}`, { headers: authHeaders() });
-                                const data = await res.json();
-                                raw = decodeBase64UTF8(data.content);
+                                const bytes = await window.LeafSync.client.repo(getActiveRepo()).getBytes(path);
+                                _downloadBlob(new Blob([bytes]), name);
+                                return;
                             }
                         }
                         _downloadBlob(new Blob([raw || ''], { type: 'text/plain' }), name);
@@ -413,19 +413,10 @@ async function _deleteFile(path, isAnon) {
     if (!api) return;
     showToast('Deleting...');
     try {
-        const cached = fileCache.get(path);
-        let sha = cached?.sha;
-        if (!sha) {
-            const res  = await fetch(`${api}/contents/${path}?_=${Date.now()}`, { headers: authHeaders() });
-            const data = await res.json();
-            sha = data.sha;
-        }
-        const res = await fetch(`${api}/contents/${path}`, {
-            method: 'DELETE',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: `Delete ${name}`, sha }),
-        });
-        if (!res.ok) { const e = await res.json(); throw new Error(e.message || `HTTP ${res.status}`); }
+        const repoApi = window.LeafSync.client.repo(getActiveRepo());
+        let sha = fileCache.get(path)?.sha;
+        if (!sha) sha = (await repoApi.getFile(path)).sha;
+        await repoApi.deleteFile({ path, sha, message: `Delete ${name}` });
 
         setState('fileStructure', fileStructure.filter(i => i.path !== path));
         fileCache.delete(path);
@@ -449,25 +440,15 @@ async function _deleteFile(path, isAnon) {
  * Uses GitHub Contents API — fetches direct children, recurses into dirs, deletes files.
  */
 async function _deleteGitHubFolderRecursive(api, folderPath) {
-    const res = await fetch(`${api}/contents/${encodeURIComponent(folderPath)}?_=${Date.now()}`, { headers: authHeaders() });
-    if (!res.ok) {
-        // 404 means folder doesn't exist on GitHub (already gone) — not an error
-        if (res.status === 404) return;
-        throw new Error(`GitHub API error ${res.status} for ${folderPath}`);
-    }
-    const items = await res.json();
-    if (!Array.isArray(items)) return;
+    const repoApi = window.LeafSync.client.repo(getActiveRepo());
+    const items = await repoApi.listDir(folderPath);
+    if (items === null) return;   // folder is already gone on GitHub: not an error
 
     for (const item of items) {
         if (item.type === 'dir') {
-            // Recurse into subfolder first
             await _deleteGitHubFolderRecursive(api, item.path);
         } else if (item.type === 'file') {
-            await fetch(`${api}/contents/${item.path}`, {
-                method: 'DELETE',
-                headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: `Delete ${item.name}`, sha: item.sha }),
-            });
+            await repoApi.deleteFile({ path: item.path, sha: item.sha, message: `Delete ${item.name}` });
             // Small delay to avoid GitHub secondary rate limits
             await new Promise(r => setTimeout(r, 100));
         }

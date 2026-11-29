@@ -1,4 +1,4 @@
-import { encodePath, base64ToText } from './codec.js';
+import { encodePath, base64ToText, base64ToBytes } from './codec.js';
 
 export class GitHubError extends Error {
     constructor(message, status, kind) {
@@ -66,6 +66,21 @@ export function createClient({ getToken, fetch: fetchFn = (...a) => fetch(...a) 
             return { text: base64ToText(file.base64), sha: file.sha };
         }
 
+        async function getBytes(path) {
+            return base64ToBytes((await getFile(path)).base64);
+        }
+
+        // Direct children of a folder. null when the folder does not exist (already gone).
+        async function listDir(path) {
+            try {
+                const data = await request(name, 'GET', `/contents/${encodePath(path)}`);
+                return Array.isArray(data) ? data : [];
+            } catch (err) {
+                if (err.kind === 'notfound') return null;
+                throw err;
+            }
+        }
+
         async function putFile({ path, base64, sha, message }) {
             const body = { message, content: base64 };
             if (sha) body.sha = sha;
@@ -84,7 +99,7 @@ export function createClient({ getToken, fetch: fetchFn = (...a) => fetch(...a) 
             return { sha: created.sha };
         }
 
-        return { getFile, readText, putFile, deleteFile, moveFile };
+        return { getFile, readText, getBytes, listDir, putFile, deleteFile, moveFile };
     }
 
     return { repo };

@@ -157,6 +157,27 @@ test('moveFile keeps binary bytes identical and creates before deleting', async 
     assert.ok(methods.indexOf('PUT') < methods.indexOf('DELETE'));
 });
 
+test('getBytes returns exact binary content', async () => {
+    const gh = fakeGitHub();
+    const bytes = Uint8Array.from([0x25, 0x50, 0xff, 0xfe, 0x00, 0x80, 0xc3, 0x28]);
+    gh.seed('o/r', 'a.pdf', bytes);
+    const api = createClient({ getToken: () => 't', fetch: gh.fetch }).repo('o/r');
+    assert.deepEqual(await api.getBytes('a.pdf'), bytes);
+});
+
+test('listDir returns children, [] for a file path and null when the folder is missing', async () => {
+    const res = (status, data) => ({ ok: status < 400, status, headers: { get: () => null }, json: async () => data });
+    const fetch = async url => {
+        if (url.endsWith('/contents/notes')) return res(200, [{ type: 'file', path: 'notes/a.md', name: 'a.md', sha: 's1' }]);
+        if (url.endsWith('/contents/a%20b.md')) return res(200, { sha: 'x', content: '' });
+        return res(404, { message: 'Not Found' });
+    };
+    const api = createClient({ getToken: () => 't', fetch }).repo('o/r');
+    assert.equal((await api.listDir('notes'))[0].name, 'a.md');
+    assert.deepEqual(await api.listDir('a b.md'), []);
+    assert.equal(await api.listDir('gone'), null);
+});
+
 test('moveFile onto an existing file fails and keeps the source', async () => {
     const gh = fakeGitHub();
     gh.seed('o/r', 'a.md', 'source');
