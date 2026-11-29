@@ -722,3 +722,23 @@
   color: var(--accent);
   background: var(--accent-dim);
 }
+
+/* ── Sync status in the Planner top bar ──────────────────────────────────── */
+.pl-sync {
+  font-size: 11px;
+  color: var(--text-muted, #7d8590);
+  margin-right: 10px;
+  white-space: nowrap;
+}
+.pl-sync::before {
+  content: '';
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: currentColor;
+  opacity: .6;
+}
+.pl-sync.synced  { color: #3fb950; }
+.pl-sync.saving  { color: #d29922; }
+.pl-sync.offline { color: #f85149; }

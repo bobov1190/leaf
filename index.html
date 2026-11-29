@@ -1188,7 +1188,7 @@
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════
-         PLANNER OVERLAY — full-screen panel (localStorage-backed)
+         PLANNER OVERLAY — full-screen panel (data in .leaf/planner.json of the open repo)
          ═══════════════════════════════════════════════════════════ -->
     <div id="plannerOverlay">
         <div class="planner-topbar">
@@ -1205,6 +1205,7 @@
                 <button class="planner-nav-btn" data-view="todo">Tasks</button>
             </div>
             <div class="planner-topbar-right">
+                <span class="pl-sync" id="pl-sync-status"></span>
                 <button class="planner-close-btn" onclick="Planner.close()" title="Close (Esc)">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path d="M18 6 6 18M6 6l12 12" stroke-width="2" stroke-linecap="round" />
@@ -1537,8 +1538,8 @@
     <!-- GitHub Pages publish -->
     <script src="js/publish.js"></script>
 
-    <!-- Planner module (localStorage-backed) -->
-    <script src="js/planner.js"></script>
+    <!-- Planner module (js/modules/planner, wired in js/app/bootstrap.js) -->
+    <script type="module" src="js/app/bootstrap.js"></script>
 
     <!-- HTML Source/Live preview toggle -->
     <script src="js/html-preview.js"></script>
