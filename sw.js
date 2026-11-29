@@ -7,7 +7,7 @@
 // On prod this is always false (SW caches everything for speed/offline)
 const DEV_MODE = false;
 
-const CACHE_NAME = 'leaf-v10';
+const CACHE_NAME = 'leaf-v11';
 
 // Local app files to pre-cache on install
 const PRECACHE = [
@@ -61,6 +61,12 @@ const PRECACHE = [
     '/js/modules/publish/index.js',
     '/js/modules/publish/pages.js',
     '/js/modules/publish/view.js',
+    '/js/modules/sync/index.js',
+    '/js/modules/sync/client.js',
+    '/js/modules/sync/codec.js',
+    '/js/modules/sync/idb-store.js',
+    '/js/modules/sync/queue.js',
+    '/js/modules/sync/view.js',
     // Lazy-loaded modules (cached for offline)
     '/js/graph.js',
     '/js/ai-chat.js',
@@ -70,12 +76,7 @@ const PRECACHE = [
     '/js/command-palette.js',
     '/js/pdf-pptx-viewer.js',
     '/js/markdown-worker.js',
-    // Planner module + composition root
-    '/css/planner.css',
-    '/js/app/bootstrap.js',
-    '/js/modules/planner/index.js',
-    '/js/modules/planner/store.js',
-    '/js/modules/planner/view.js'
+    '/css/planner.css'
 ];
 
 // ── Install: pre-cache app shell ──────────────────────────────────

@@ -1,0 +1,91 @@
+import { encodePath, base64ToText } from './codec.js';
+
+export class GitHubError extends Error {
+    constructor(message, status, kind) {
+        super(message);
+        this.name = 'GitHubError';
+        this.status = status;
+        this.kind = kind;
+    }
+}
+
+const REPO_RE = /^[^/\s]+\/[^/\s]+$/;
+
+function kindOf(status, message, rateLeft) {
+    if (status === 401) return 'auth';
+    if (status === 403) return rateLeft === '0' ? 'rate' : 'auth';
+    if (status === 404) return 'notfound';
+    if (status === 409) return 'conflict';
+    if (status === 422 && /\bsha\b/i.test(message)) return 'conflict';
+    return 'http';
+}
+
+export function createClient({ getToken, fetch: fetchFn = (...a) => fetch(...a) }) {
+    function headers(hasBody) {
+        const h = { Accept: 'application/vnd.github+json' };
+        if (hasBody) h['Content-Type'] = 'application/json';
+        const token = getToken();
+        if (token) h.Authorization = `Bearer ${token}`;
+        return h;
+    }
+
+    async function request(repo, method, subpath, body) {
+        if (!REPO_RE.test(String(repo || ''))) throw new GitHubError('No active repository', 0, 'norepo');
+        let res;
+        try {
+            res = await fetchFn(`https://api.github.com/repos/${repo}${subpath}`, {
+                method,
+                headers: headers(!!body),
+                body: body ? JSON.stringify(body) : undefined,
+                cache: 'no-store',
+            });
+        } catch (err) {
+            throw new GitHubError(err.message || 'Network error', 0, 'network');
+        }
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            const message = data.message || `HTTP ${res.status}`;
+            throw new GitHubError(message, res.status, kindOf(res.status, message, res.headers?.get?.('x-ratelimit-remaining')));
+        }
+        return res.json();
+    }
+
+    function repo(name) {
+        async function getFile(path) {
+            const data = await request(name, 'GET', `/contents/${encodePath(path)}`);
+            if (Array.isArray(data)) throw new GitHubError(`${path} is a folder`, 0, 'http');
+            let base64 = data.content || '';
+            if (!base64 && data.size > 0) {
+                base64 = (await request(name, 'GET', `/git/blobs/${data.sha}`)).content || '';
+            }
+            return { sha: data.sha, size: data.size, base64: base64.replace(/\s/g, '') };
+        }
+
+        async function readText(path) {
+            const file = await getFile(path);
+            return { text: base64ToText(file.base64), sha: file.sha };
+        }
+
+        async function putFile({ path, base64, sha, message }) {
+            const body = { message, content: base64 };
+            if (sha) body.sha = sha;
+            const data = await request(name, 'PUT', `/contents/${encodePath(path)}`, body);
+            return { sha: data.content.sha };
+        }
+
+        async function deleteFile({ path, sha, message }) {
+            await request(name, 'DELETE', `/contents/${encodePath(path)}`, { message, sha });
+        }
+
+        async function moveFile({ from, to, message }) {
+            const source = await getFile(from);
+            const created = await putFile({ path: to, base64: source.base64, message: message || `Move ${from.split('/').pop()} → ${to}` });
+            await deleteFile({ path: from, sha: source.sha, message: `Remove ${from.split('/').pop()} (moved)` });
+            return { sha: created.sha };
+        }
+
+        return { getFile, readText, putFile, deleteFile, moveFile };
+    }
+
+    return { repo };
+}

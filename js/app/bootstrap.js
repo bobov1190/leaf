@@ -7,6 +7,7 @@
 import { createPlanner } from '../modules/planner/index.js';
 import { createSearch } from '../modules/search/index.js';
 import { createPublish } from '../modules/publish/index.js';
+import { createSync } from '../modules/sync/index.js';
 
 const g = name => window[name];
 
@@ -106,10 +107,47 @@ Search.init();
 const Publish = createPublish({
     getToken: () => g('getTokenLocally')?.() || '',
     getVault: () => window.currentActiveVault || null,
-    getCurrentFile: () => (typeof currentFile !== 'undefined' ? currentFile : null),   // top-level let in state.js
+    getCurrentFile: () => (typeof currentFile !== 'undefined' ? currentFile : null),
     toast: (msg, type) => g('showToast')?.(msg, type),
     openTokenModal: () => g('openTokenModal')?.(),
 });
 window.Publish = Publish;                       // inline onclick="Publish.…" in index.html
 window.updatePublishBtn = Publish.updateButton; // legacy: renderer.js calls this on file change
 Publish.updateButton();
+
+
+// ── Sync ────────────────────────────────────────────────────────────────────
+const openFilePath = () => (typeof currentFile !== 'undefined' ? currentFile : null);
+const clearDraft = file => { if (typeof AS !== 'undefined') AS.clear(file); };
+
+const Sync = createSync({
+    document,
+    indexedDB: window.indexedDB,
+    fetch: (...args) => window.fetch(...args),
+    now: () => Date.now(),
+    getToken: () => g('getTokenLocally')?.() || '',
+    getVault: () => window.currentActiveVault || null,
+    isOnline: () => navigator.onLine,
+    toast: (msg, type) => g('showToast')?.(msg, type),
+
+    onSaved: clearDraft,
+
+    onSynced({ file, sha, content }) {
+        const cached = legacyFileCache()?.get(file);
+        if (cached) { cached.sha = sha; cached.raw = content; }
+        if (file === openFilePath()) g('setState')?.('currentFileSha', sha);
+    },
+
+    onRemoteTaken({ file }) {
+        legacyFileCache()?.delete(file);
+        clearDraft(file);
+        if (file === openFilePath()) g('loadFile')?.(file, true);
+    },
+});
+
+window.LeafSync = Sync;
+window.OfflineQueue = { save: Sync.save, drain: Sync.drain, pendingCount: Sync.pendingCount };
+
+window.addEventListener('online', () => Sync.drain());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) Sync.drain(); });
+setTimeout(() => Sync.drain(), 3000);
