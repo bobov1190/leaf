@@ -58,21 +58,19 @@ async function showGraphInTab() {
         </div>`;
 
     // If no file structure loaded yet, just render empty graph
-    const api = typeof getGithubAPI === 'function' ? getGithubAPI() : null;
+    const repoName = typeof getActiveRepo === 'function' ? getActiveRepo() : null;
+    const repoApi  = repoName && window.LeafSync ? window.LeafSync.client.repo(repoName) : null;
     const mdFiles = (fileStructure || []).filter(i => i.type === 'blob' && isMarkdown(i.path));
 
-    if (api && mdFiles.length > 0) {
+    if (repoApi && mdFiles.length > 0) {
         const total = mdFiles.length;
         let   loaded = 0;
 
         for (const f of mdFiles) {
             if (!linkCache.has(f.path)) {
                 try {
-                    const res = await fetch(`${api}/contents/${f.path}?_=${Date.now()}`, { headers: authHeaders() });
-                    if (res.ok) {
-                        const data  = await res.json();
-                        const md    = decodeBase64UTF8(data.content);
-                        const sha   = data.sha;
+                    {
+                        const { text: md, sha } = await repoApi.readText(f.path);
                         const links = [];
                         const re    = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
                         let m;

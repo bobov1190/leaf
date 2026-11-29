@@ -116,14 +116,10 @@ function getAiFileContext() {
 
 // Silently fetch raw file content from GitHub without touching the editor or tabs
 async function fetchRawContent(path) {
-    if (typeof getGithubAPI !== 'function') return null;
-    const api = getGithubAPI();
-    if (!api) return null;
+    const repoName = typeof getActiveRepo === 'function' ? getActiveRepo() : null;
+    if (!repoName || !window.LeafSync) return null;
     try {
-        const res = await fetch(`${api}/contents/${path}?_=${Date.now()}`, { headers: authHeaders() });
-        if (!res.ok) return null;
-        const data = await res.json();
-        return decodeBase64UTF8(data.content);
+        return (await window.LeafSync.client.repo(repoName).readText(path)).text;
     } catch {
         return null;
     }
@@ -144,11 +140,9 @@ async function loadFileForContext(path) {
         } else {
             showToast(`⏳ Extracting text from ${name}…`);
             try {
-                const api = getGithubAPI();
-                const res = await fetch(`${api}/contents/${path}?_=${Date.now()}`, { headers: authHeaders() });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data        = await res.json();
-                const arrayBuffer = base64ToArrayBuffer(data.content);
+                const file        = await window.LeafSync.client.repo(getActiveRepo()).getFile(path);
+                const data        = { sha: file.sha };
+                const arrayBuffer = base64ToArrayBuffer(file.base64);
                 content = isPDF(path)
                     ? await extractPDFText(arrayBuffer)
                     : await extractPPTXText(arrayBuffer);

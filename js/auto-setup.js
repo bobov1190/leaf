@@ -169,31 +169,22 @@ async function _migrateSandboxToGitHub(owner, repo, token) {
 
     showToast(`Migrating ${blobs.length} file(s) from Sandbox…`);
 
-    const api     = `https://api.github.com/repos/${owner}/${repo}`;
-    const headers = {
-        'Authorization': `Bearer ${token}`,
-        'Accept':        'application/vnd.github.v3+json',
-        'Content-Type':  'application/json'
-    };
+    const { createClient } = await import('./modules/sync/client.js');
+    const { textToBase64 } = await import('./modules/sync/codec.js');
+    const repoApi = createClient({ getToken: () => token }).repo(`${owner}/${repo}`);
 
     let uploaded = 0;
     for (const file of blobs) {
         const content = localStorage.getItem(CONTENT_PFX + file.path) || '';
         try {
-            const res = await fetch(`${api}/contents/${file.path}`, {
-                method: 'PUT',
-                headers,
-                body: JSON.stringify({
-                    message: `Import from Sandbox: ${file.path.split('/').pop()}`,
-                    content: encodeBase64UTF8(content)
-                })
+            // No sha on purpose: an existing file in the repo is never overwritten (GitHub answers 422)
+            await repoApi.putFile({
+                path: file.path,
+                base64: textToBase64(content),
+                message: `Import from Sandbox: ${file.path.split('/').pop()}`,
             });
-            if (res.ok || res.status === 201) uploaded++;
-            else {
-                const e = await res.json();
-                console.warn(`[migrate] ${file.path}: ${e.message}`);
-            }
-        } catch (e) { console.warn('[migrate]', file.path, e); }
+            uploaded++;
+        } catch (e) { console.warn('[migrate]', file.path, e.message || e); }
     }
 
     // Clear sandbox from localStorage
