@@ -157,7 +157,7 @@
                             <line x1="7" y1="13" x2="17" y2="18" stroke-width="1.5" />
                         </svg>
                     </button>
-                    <button class="ib" id="fullSearchBtn" onclick="LeafSearch && LeafSearch.open()"
+                    <button class="ib" id="fullSearchBtn" onclick="window.LeafSearch?.open()"
                         title="Full-text search (Ctrl+Shift+F)">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -1524,10 +1524,7 @@
     <!-- Main (bootstrap) -->
     <script src="js/main.js"></script>
     
-    <!-- Full-text search (Ctrl+Shift+F) -->
-    <script src="js/search.js"></script>
-
-    <!-- Setup & onboarding -->
+<!-- Setup & onboarding -->
     <script src="js/setup-guide.js"></script>
     <script src="js/onboarding.js"></script>
     <script src="js/sandbox.js"></script>

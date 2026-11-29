@@ -5,6 +5,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { createPlanner } from '../modules/planner/index.js';
+import { createSearch } from '../modules/search/index.js';
 
 const g = name => window[name];
 
@@ -64,3 +65,34 @@ const plannerHost = {
 const Planner = createPlanner(plannerHost);
 window.Planner = Planner;   // inline onclick="Planner.…" handlers in index.html use this
 Planner.init();
+
+
+// ── Search ──────────────────────────────────────────────────────────────────
+const searchHost = {
+    getFlexSearch: () => window.FlexSearch,
+    listPaths: () => (window.fileStructure || []).filter(i => i.type === 'blob').map(i => i.path),
+
+    async readLocal(path) {
+        try {
+            const cached = await window.IDBCache?.getCachedFile(path);
+            if (cached?.content) return cached.content;
+        } catch { /* fall through to memory cache */ }
+        return window.fileCache?.get?.(path)?.raw ?? null;
+    },
+
+    async fetchRaw(path) {
+        const url = apiUrl(path);
+        if (!url) return null;
+        const res = await fetch(url, { headers: g('authHeaders')?.() || {} });
+        if (!res.ok) return null;
+        const json = await res.json();
+        return json.content ? g('decodeBase64UTF8')(json.content) : null;
+    },
+
+    openFile: path => g('openFileInTab')?.(path, false),
+    onFilesChanged: cb => window.onStateChange?.('fileStructure', cb),
+};
+
+const Search = createSearch(searchHost);
+window.LeafSearch = Search;   // the toolbar button in index.html calls LeafSearch.open()
+Search.init();
