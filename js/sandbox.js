@@ -132,15 +132,11 @@
 
         let html;
         if (typeof isMarkdown === 'function' && isMarkdown(path)) {
-            const processed = content.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
-                const [lp, dt] = link.split('|');
-                return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt || lp).trim()}</a>`;
-            });
-            html = `<div class="markdown-content">${marked.parse(processed)}</div>`;
+            html = window.LeafNotes.renderMarkdown(content).html;
         } else if (typeof buildCodeView === 'function') {
             html = buildCodeView(content, path);
         } else {
-            html = `<pre style="padding:20px">${content}</pre>`;
+            html = `<pre style="padding:20px">${window.LeafNotes.escapeHtml(content)}</pre>`;
         }
 
         fileCache.set(path, { fileName, folderPath, html, raw: content, sha: 'sandbox' });

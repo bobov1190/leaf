@@ -65,16 +65,9 @@ async function saveFile() {
     // Re-render markdown/code for new content immediately (no network wait)
     let html;
     if (isMarkdown(currentFile)) {
-        const links  = [];
-        const linkRe = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
-        let m;
-        while ((m = linkRe.exec(newContent)) !== null) links.push(m[1].trim());
-        linkCache.set(currentFile, links);
-        const processed = newContent.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
-            const [lp, dt] = link.split('|');
-            return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt || lp).trim()}</a>`;
-        });
-        html = `<div class="markdown-content">${marked.parse(processed)}</div>`;
+        const note = window.LeafNotes.renderMarkdown(newContent);
+        linkCache.set(currentFile, note.links);
+        html = note.html;
     } else {
         html = buildCodeView(newContent, currentFile);
     }
@@ -269,8 +262,7 @@ async function createNoteFromWikiLink(noteName) {
         return;
     }
 
-    const api      = getGithubAPI();
-    if (!api) return;
+    if (!getActiveRepo()) return;
 
     const folder   = currentFile ? currentFile.split('/').slice(0, -1).join('/') : '';
     const filePath = folder ? `${folder}/${noteName}.md` : `${noteName}.md`;
@@ -285,35 +277,23 @@ async function createNoteFromWikiLink(noteName) {
 
     try {
         const initialContent = `# ${noteName}\n\n`;
-        const res = await fetch(`${api}/contents/${filePath}`, {
-            method: 'PUT',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `Create ${noteName}.md`,
-                content: encodeBase64UTF8(initialContent),
-            }),
+        const created = await window.LeafSync.client.repo(getActiveRepo()).createText({
+            path: filePath,
+            text: initialContent,
+            message: `Create ${noteName}.md`,
         });
 
-        if (!res.ok) {
-            const err = await res.json();
-            throw new Error(err.message || `HTTP ${res.status}`);
-        }
-
-        const data       = await res.json();
         const fileName   = filePath.split('/').pop();
         const folderPath = filePath.split('/').slice(0, -1).join(' / ');
-        const processed  = initialContent.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
-            const [lp, dt] = link.split('|');
-            return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt || lp).trim()}</a>`;
-        });
+        const note       = window.LeafNotes.renderMarkdown(initialContent);
 
-        fileStructure.push({ path: filePath, type: 'blob', sha: data.content.sha });
+        fileStructure.push({ path: filePath, type: 'blob', sha: created.sha });
         notifyState('fileStructure');
         fileCache.set(filePath, {
             fileName, folderPath,
-            html: `<div class="markdown-content">${marked.parse(processed)}</div>`,
+            html: note.html,
             raw:  initialContent,
-            sha:  data.content.sha,
+            sha:  created.sha,
         });
         linkCache.set(filePath, []);
 

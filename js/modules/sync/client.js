@@ -1,4 +1,4 @@
-import { encodePath, base64ToText, base64ToBytes, bytesToBase64 } from './codec.js';
+import { encodePath, base64ToText, base64ToBytes, bytesToBase64, textToBase64 } from './codec.js';
 
 export class GitHubError extends Error {
     constructor(message, status, kind) {
@@ -107,6 +107,17 @@ export function createClient({ getToken, fetch: fetchFn = (...a) => fetch(...a) 
             return putFile({ path, base64: bytesToBase64(bytes), sha, message: message || fallback });
         }
 
+        // Create a new text file. Never overwrites: GitHub answers 422 when the path exists,
+        // which becomes a GitHubError with kind 'exists'.
+        async function createText({ path, text, message }) {
+            try {
+                return await putFile({ path, base64: textToBase64(text), message: message || `Create ${path.split('/').pop()}` });
+            } catch (err) {
+                if (err.status === 422 && err.kind === 'conflict') throw new GitHubError(`File already exists: ${path}`, 422, 'exists');
+                throw err;
+            }
+        }
+
         async function deleteFile({ path, sha, message }) {
             await request(name, 'DELETE', `/contents/${encodePath(path)}`, { message, sha });
         }
@@ -118,7 +129,7 @@ export function createClient({ getToken, fetch: fetchFn = (...a) => fetch(...a) 
             return { sha: created.sha };
         }
 
-        return { getFile, readText, getBytes, listDir, getSha, putFile, putBytes, deleteFile, moveFile };
+        return { getFile, readText, getBytes, listDir, getSha, putFile, putBytes, createText, deleteFile, moveFile };
     }
 
     return { repo };

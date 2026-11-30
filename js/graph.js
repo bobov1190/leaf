@@ -71,22 +71,15 @@ async function showGraphInTab() {
                 try {
                     {
                         const { text: md, sha } = await repoApi.readText(f.path);
-                        const links = [];
-                        const re    = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
-                        let m;
-                        while ((m = re.exec(md)) !== null) links.push(m[1].trim());
-                        linkCache.set(f.path, links);
+                        const note = window.LeafNotes.renderMarkdown(md);
+                        linkCache.set(f.path, note.links);
 
                         if (!fileCache.has(f.path)) {
                             const fileName   = f.path.split('/').pop();
                             const folderPath = f.path.split('/').slice(0, -1).join(' / ');
-                            const processed  = md.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
-                                const [lp, dt] = link.split('|');
-                                return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt || lp).trim()}</a>`;
-                            });
                             fileCache.set(f.path, {
                                 fileName, folderPath,
-                                html: `<div class="markdown-content">${marked.parse(processed)}</div>`,
+                                html: note.html,
                                 raw: md, sha,
                             });
                         }

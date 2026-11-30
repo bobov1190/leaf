@@ -87,13 +87,9 @@ async function saveFile() {
             const folderPath = currentFile.split('/').slice(0, -1).join(' / ');
             let html;
             if (typeof isMarkdown === 'function' && isMarkdown(currentFile)) {
-                const processed = newContent.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
-                    const [lp, dt] = link.split('|');
-                    return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt||lp).trim()}</a>`;
-                });
-                html = `<div class="markdown-content">${marked.parse(processed)}</div>`;
+                html = window.LeafNotes.renderMarkdown(newContent).html;
             } else {
-                html = typeof buildCodeView === 'function' ? buildCodeView(newContent, currentFile) : `<pre>${newContent}</pre>`;
+                html = typeof buildCodeView === 'function' ? buildCodeView(newContent, currentFile) : `<pre>${window.LeafNotes.escapeHtml(newContent)}</pre>`;
             }
             fileCache.set(currentFile, { fileName, folderPath, html, raw: newContent, sha: 'sandbox' });
             setState('isEditMode', false); _editorDirty = false;
@@ -121,16 +117,9 @@ async function saveFile() {
     // ── Rebuild HTML for cache ─────────────────────────────────────────────
     let html;
     if (isMarkdown(currentFile)) {
-        const links  = [];
-        const linkRe = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
-        let m;
-        while ((m = linkRe.exec(newContent)) !== null) links.push(m[1].trim());
-        linkCache.set(currentFile, links);
-        const processed = newContent.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
-            const [lp, dt] = link.split('|');
-            return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt||lp).trim()}</a>`;
-        });
-        html = `<div class="markdown-content">${marked.parse(processed)}</div>`;
+        const note = window.LeafNotes.renderMarkdown(newContent);
+        linkCache.set(currentFile, note.links);
+        html = note.html;
     } else {
         html = buildCodeView(newContent, currentFile);
     }

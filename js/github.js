@@ -226,12 +226,9 @@ async function loadFile(path, forceReload = false) {
         `<div class="loading fade-in"><div class="spinner"></div><div>Loading...</div></div>`;
 
     try {
-        const api = getGithubAPI();
-        const res = await fetch(`${api}/contents/${path}?_=${Date.now()}`, { headers: authHeaders() });
-        if (!res.ok) throw new Error(`Failed to load file: ${res.status}`);
-
-        const data       = await res.json();
-        const sha        = data.sha;
+        // getFile reads files of any size (inline base64 up to 1 MB, blob endpoint above that)
+        const file       = await window.LeafSync.client.repo(getActiveRepo()).getFile(path);
+        const sha        = file.sha;
         const fileName   = path.split('/').pop();
         const folderPath = path.split('/').slice(0, -1).join(' / ');
 
@@ -256,27 +253,9 @@ async function loadFile(path, forceReload = false) {
             setState('isEditMode', false);
 
             // ── Resolve ArrayBuffer ───────────────────────────────────────────
-            // GitHub Contents API returns inline base64 only for files ≤ 1 MB.
-            // Larger files have content === "" — use download_url for raw bytes.
-            let arrayBuffer;
-            if (data.content && data.content.replace(/\s/g, '').length > 0) {
-                // Small file: decode inline base64
-                arrayBuffer = base64ToArrayBuffer(data.content);
-            } else if (data.download_url) {
-                // Large file (> 1 MB): use download_url — it's a pre-signed raw URL
-                // that already carries auth. Do NOT add an Authorization header here
-                // or GitHub's raw server will reject it with 401.
-                document.getElementById('contentArea').innerHTML = `
-                    <div class="loading fade-in">
-                        <div class="spinner"></div>
-                        <div>Downloading file…</div>
-                    </div>`;
-                const rawRes = await fetch(data.download_url);
-                if (!rawRes.ok) throw new Error(`Download failed: ${rawRes.status}`);
-                arrayBuffer = await rawRes.arrayBuffer();
-            } else {
-                throw new Error('File content unavailable from GitHub API.');
-            }
+            // getFile already handled files > 1 MB through the blob endpoint.
+            if (!file.base64) throw new Error('File content unavailable from GitHub API.');
+            const arrayBuffer = base64ToArrayBuffer(file.base64);
 
             // Pre-cache so AI context badge updates correctly
             fileCache.set(path, { fileName, folderPath, html: null, raw: null, sha, arrayBuffer, extractedText: null });
@@ -304,21 +283,13 @@ async function loadFile(path, forceReload = false) {
             return;
         }
 
-        const raw        = decodeBase64UTF8(data.content);
+        const raw        = decodeBase64UTF8(file.base64);
 
         let html;
         if (isMarkdown(path)) {
-            const links  = [];
-            const linkRe = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
-            let m;
-            while ((m = linkRe.exec(raw)) !== null) links.push(m[1].trim());
-            linkCache.set(path, links);
-
-            const processed = raw.replace(/\[\[([^\]]+)\]\]/g, (_, link) => {
-                const [lp, dt] = link.split('|');
-                return `<a href="#" class="wiki-link" data-note="${lp.trim()}">${(dt || lp).trim()}</a>`;
-            });
-            html = `<div class="markdown-content">${marked.parse(processed)}</div>`;
+            const note = window.LeafNotes.renderMarkdown(raw);
+            linkCache.set(path, note.links);
+            html = note.html;
         } else {
             html = buildCodeView(raw, path);
         }
@@ -332,7 +303,7 @@ async function loadFile(path, forceReload = false) {
     } catch (err) {
         console.error(err);
         document.getElementById('contentArea').innerHTML =
-            `<div class="error fade-in"><strong>Error loading file</strong><br>${err.message}</div>`;
+            `<div class="error fade-in"><strong>Error loading file</strong><br>${window.LeafNotes.escapeHtml(err.message)}</div>`;
     }
 }
 
@@ -406,21 +377,9 @@ async function moveFileGitHub(srcPath, destPath) {
 // ── Create new file in GitHub repo ───────────────────────────────────────────
 
 async function createGitHubFile(path, content = '') {
-    const api = getGithubAPI();
-    if (!api) { showToast('No active repository', 'error'); return; }
+    if (!getActiveRepo()) { showToast('No active repository', 'error'); return; }
     try {
-        const res = await fetch(`${api}/contents/${path}`, {
-            method: 'PUT',
-            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `Create ${path.split('/').pop()}`,
-                content: encodeBase64UTF8(content)
-            })
-        });
-        if (!res.ok) {
-            const e = await res.json();
-            throw new Error(e.message || `HTTP ${res.status}`);
-        }
+        await window.LeafSync.client.repo(getActiveRepo()).createText({ path, text: content });
         showToast(`File "${path.split('/').pop()}" created ✓`, 'success');
         await loadRepository();
         // Don't auto-open .gitkeep — it's an internal placeholder, not a real note

@@ -36,7 +36,7 @@ for (const mod of fs.readdirSync(root, { withFileTypes: true }).filter(e => e.is
             }
         }
 
-        if (['store.js', 'engine.js', 'indexer.js', 'pages.js', 'client.js', 'codec.js', 'queue.js', 'idb-store.js'].includes(path.basename(file)) && /\b(document|window|localStorage)\s*[.[]/.test(src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/host\.localStorage/g, ''))) {
+        if (['store.js', 'engine.js', 'indexer.js', 'pages.js', 'client.js', 'codec.js', 'queue.js', 'idb-store.js', 'render.js'].includes(path.basename(file)) && /\b(document|window|localStorage)\s*[.[]/.test(src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/host\.localStorage/g, ''))) {
             violations.push(`${rel}: data layer touches document/window/localStorage directly (use the host port)`);
         }
     }

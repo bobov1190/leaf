@@ -8,6 +8,7 @@ import { createPlanner } from '../modules/planner/index.js';
 import { createSearch } from '../modules/search/index.js';
 import { createPublish } from '../modules/publish/index.js';
 import { createSync } from '../modules/sync/index.js';
+import { createNotes } from '../modules/notes/index.js';
 
 const g = name => window[name];
 
@@ -143,6 +144,7 @@ const Sync = createSync({
 });
 
 window.LeafSync = Sync;
+window.LeafNotes = createNotes({ parse: text => window.marked.parse(text) });
 window.OfflineQueue = { save: Sync.save, drain: Sync.drain, pendingCount: Sync.pendingCount };
 
 window.addEventListener('online', () => Sync.drain());
