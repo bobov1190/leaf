@@ -98,6 +98,7 @@
     <link rel="stylesheet" href="css/ai-agent.css">
     <link rel="stylesheet" href="css/viewers.css">
     <link rel="stylesheet" href="css/planner.css">
+    <link rel="stylesheet" href="css/reports.css">
 
     <style>
         /* ── Source / Live toggle pill ─────────────────────────────────── */
@@ -212,6 +213,11 @@
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <rect x="3" y="4" width="18" height="18" rx="2" stroke-width="1.8" />
                             <path d="M16 2v4M8 2v4M3 10h18" stroke-width="1.8" stroke-linecap="round" />
+                        </svg>
+                    </button>
+                    <button class="ib" id="reportsBtn" title="Reports" onclick="Reports.open()">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke-width="1.8" stroke-linecap="round" />
                         </svg>
                     </button>
                     <button class="ib" id="tokenBtn" title="GitHub token">

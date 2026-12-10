@@ -1,0 +1,86 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// reports/store.js — loading, caching and scan state. No DOM, no globals.
+//   host: { localStorage, fetch, now(), sleep(ms), getToken(), getOwner(), toast(msg, type) }
+// ═══════════════════════════════════════════════════════════════════════════════
+
+import { normalizeRepo, makeDemo } from './engine.js';
+import { createClient } from './client.js';
+
+const CACHE_PREFIX = 'leaf_reports_cache::';
+const FRESH_MS = 6 * 3600 * 1000;
+
+export function createStore(host) {
+    const client = createClient(host);
+    const ls = host.localStorage;
+    const listeners = new Set();
+    let st = { status: 'idle', repos: [], profile: null, deep: null, error: null, scan: null, at: 0, demo: false };
+    let owner = null;
+
+    const emit = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+    const key = () => CACHE_PREFIX + (owner || 'me');
+    const save = () => {
+        try { ls.setItem(key(), JSON.stringify({ repos: st.repos, profile: st.profile, deep: st.deep, at: st.at })); } catch { /* quota */ }
+    };
+    const readCache = () => { try { return JSON.parse(ls.getItem(key())); } catch { return null; } };
+
+    async function load(force = false) {
+        const nextOwner = host.getOwner() || null;
+        const hasAccess = !!(host.getToken() || nextOwner);
+        if (!force && st.status === 'ready' && owner === nextOwner && !st.demo === hasAccess) return;
+        owner = nextOwner;
+
+        if (!hasAccess) {
+            const d = makeDemo(host.now());
+            st = { ...st, status: 'ready', demo: true, repos: d.repos, profile: d.profile, deep: null, error: null, at: 0 };
+            emit();
+            return;
+        }
+
+        const cached = readCache();
+        st = { ...st, demo: false, error: null, scan: null };
+        if (cached?.repos?.length) {
+            st = { ...st, status: 'ready', repos: cached.repos, profile: cached.profile, deep: cached.deep || null, at: cached.at || 0 };
+        } else {
+            st = { ...st, status: 'loading', repos: [], profile: null, deep: null, at: 0 };
+        }
+        emit();
+        if (cached && !force && host.now() - (cached.at || 0) < FRESH_MS) return;
+
+        try {
+            const [repos, profile] = await Promise.all([client.listRepos(owner), client.getProfile(owner)]);
+            st = { ...st, status: 'ready', repos: repos.map(normalizeRepo), profile, at: host.now(), error: null };
+            save();
+        } catch (e) {
+            st = { ...st, status: st.repos.length ? 'ready' : 'error', error: e.message };
+            host.toast(`Reports: ${e.message}`, 'error');
+        }
+        emit();
+    }
+
+    async function scan() {
+        if (st.demo || st.scan || !st.repos.length) return;
+        st = { ...st, scan: { done: 0, total: 0 } };
+        emit();
+        try {
+            const deep = await client.deepScan(st.repos, host.now(), (done, total) => {
+                st = { ...st, scan: { done, total } };
+                emit();
+            });
+            st = { ...st, deep, scan: null };
+            save();
+            host.toast('Reports: данные по коммитам обновлены', 'success');
+        } catch (e) {
+            st = { ...st, scan: null };
+            host.toast(`Reports: сканирование остановлено — ${e.message}`, 'error');
+        }
+        emit();
+    }
+
+    return {
+        load, scan,
+        get state() { return st; },
+        now: () => host.now(),
+        toast: (m, t) => host.toast(m, t),
+        subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    };
+}

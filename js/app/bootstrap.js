@@ -9,6 +9,7 @@ import { createSearch } from '../modules/search/index.js';
 import { createPublish } from '../modules/publish/index.js';
 import { createSync } from '../modules/sync/index.js';
 import { createNotes } from '../modules/notes/index.js';
+import { createReports } from '../modules/reports/index.js';
 
 const g = name => window[name];
 
@@ -146,6 +147,18 @@ const Sync = createSync({
 window.LeafSync = Sync;
 window.LeafNotes = createNotes({ parse: text => window.marked.parse(text) });
 window.OfflineQueue = { save: Sync.save, drain: Sync.drain, pendingCount: Sync.pendingCount };
+
+
+// ── Reports ─────────────────────────────────────────────────────────────────
+window.Reports = createReports({
+    localStorage: window.localStorage,
+    fetch: (...args) => window.fetch(...args),
+    now: () => Date.now(),
+    sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    getToken: () => g('getTokenLocally')?.() || '',
+    getOwner: () => window.currentActiveVault?.owner || null,
+    toast: (msg, type) => g('showToast')?.(msg, type),
+});
 
 window.addEventListener('online', () => Sync.drain());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Sync.drain(); });
