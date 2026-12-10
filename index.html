@@ -99,6 +99,7 @@
     <link rel="stylesheet" href="css/viewers.css">
     <link rel="stylesheet" href="css/planner.css">
     <link rel="stylesheet" href="css/reports.css">
+    <link rel="stylesheet" href="css/galaxy.css">
 
     <style>
         /* ── Source / Live toggle pill ─────────────────────────────────── */
@@ -218,6 +219,12 @@
                     <button class="ib" id="reportsBtn" title="Reports" onclick="Reports.open()">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke-width="1.8" stroke-linecap="round" />
+                        </svg>
+                    </button>
+                    <button class="ib" id="galaxyBtn" title="Repository galaxy (3D)" onclick="Galaxy.open()">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="2.2" stroke-width="1.8" />
+                            <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-30 12 12)" stroke-width="1.8" />
                         </svg>
                     </button>
                     <button class="ib" id="tokenBtn" title="GitHub token">

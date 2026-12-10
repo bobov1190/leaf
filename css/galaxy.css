@@ -1,0 +1,156 @@
+/* ═══════════════════════════════════════════════════════════════
+   GALAXY.CSS — 3D galaxy of repositories, built on Leaf's design tokens
+   Glass panels, pill controls and spring easing, same family as reports.css.
+   ═══════════════════════════════════════════════════════════════ */
+
+#galaxyOverlay {
+  --gx-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --gx-glass: rgba(22, 23, 27, .74);
+  position: fixed; inset: 0; z-index: 500;
+  background: #0b0c0f;
+  display: none; overflow: hidden;
+}
+#galaxyOverlay.open { display: block; animation: fadeIn .2s ease; }
+#galaxyBtn.gx-open { color: var(--accent-text); background: var(--accent-dim); }
+
+.gx-stage { position: absolute; inset: 0; }
+.gx-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; outline: none; }
+.gx-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+
+.gx-label {
+  position: absolute; left: 0; top: 0; display: none; white-space: nowrap; will-change: transform;
+  font-size: 11.5px; font-weight: 500; color: var(--text-body); letter-spacing: .1px;
+  text-shadow: 0 1px 6px #000, 0 0 3px #000;
+}
+.gx-label.core { font-size: 13px; font-weight: 600; color: #ffd9a8; }
+.gx-label.sel { color: #fff; font-weight: 600; }
+
+/* ── Glass panels ────────────────────────────────────────────── */
+.gx-top, .gx-legend, .gx-card, .gx-time, .gx-tip {
+  position: absolute; z-index: 3;
+}
+.gx-brand, .gx-search, .gx-right, .gx-legend, .gx-card, .gx-time, .gx-tip {
+  background: var(--gx-glass); border: 1px solid var(--border-med);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+
+.gx-top { top: 12px; left: 14px; right: 14px; display: flex; align-items: center; gap: 10px; pointer-events: none; }
+.gx-top > * { pointer-events: auto; }
+.gx-brand {
+  display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.gx-brand svg { color: var(--accent-text); flex-shrink: 0; }
+.gx-brand em { font-style: normal; font-weight: 400; font-size: 11.5px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
+
+.gx-search { position: relative; display: flex; align-items: center; gap: 8px; height: 38px; width: 260px; padding: 0 14px; border-radius: 999px; color: var(--text-dim); }
+.gx-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 12.5px; }
+.gx-search:focus-within { border-color: var(--accent); }
+.gx-results {
+  display: none; position: absolute; left: 0; right: 0; top: 44px; padding: 6px; border-radius: 16px; max-height: 320px; overflow-y: auto;
+  background: rgba(22, 23, 27, .94); border: 1px solid var(--border-med); backdrop-filter: blur(14px);
+}
+.gx-results.show { display: block; animation: scaleIn .15s ease; }
+.gx-results button {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; border-radius: 10px;
+  color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.gx-results button:hover { background: var(--active-bg); }
+.gx-results i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.gx-results span { margin-left: auto; color: var(--text-muted); font-size: 11px; }
+.gx-none { padding: 10px; font-size: 12px; color: var(--text-muted); text-align: center; }
+
+.gx-right { margin-left: auto; display: flex; gap: 2px; padding: 4px; border-radius: 999px; }
+.gx-ib {
+  width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  border: 0; background: none; border-radius: 50%; color: var(--text-dim); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: background var(--t), color var(--t), transform .15s var(--gx-spring);
+}
+.gx-ib:hover { background: var(--hover-bg); color: var(--text); }
+.gx-ib:active { transform: scale(.9); }
+.gx-ib.on { color: var(--accent-text); }
+
+/* ── Legend ──────────────────────────────────────────────────── */
+.gx-legend { left: 14px; top: 62px; width: 214px; max-height: calc(100% - 150px); overflow-y: auto; padding: 12px; border-radius: 18px; }
+.gx-lg-t { margin: 6px 4px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--text-muted); }
+.gx-lg-t:first-child { margin-top: 0; }
+.gx-lg {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid transparent; background: none; border-radius: 999px;
+  color: var(--text-dim); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+  transition: background var(--t), color var(--t), transform .15s var(--gx-spring);
+}
+.gx-lg:hover { background: var(--hover-bg); color: var(--text); }
+.gx-lg:active { transform: scale(.97); }
+.gx-lg.on { background: var(--accent-dim); border-color: rgba(124, 106, 247, .4); color: var(--text); }
+.gx-lg i { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 8px currentColor; }
+.gx-lg span { margin-left: auto; font-size: 11px; color: var(--text-muted); }
+.gx-lg-note { margin: 10px 4px 0; font-size: 11px; line-height: 1.5; color: var(--text-muted); }
+
+/* ── Info card ───────────────────────────────────────────────── */
+.gx-card { right: 14px; top: 62px; width: 300px; padding: 18px; border-radius: 20px; display: none; }
+.gx-card.show { display: block; animation: fadeUp .3s cubic-bezier(.22, 1, .36, 1); }
+.gx-x {
+  position: absolute; right: 12px; top: 12px; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: var(--surface2); color: var(--text-dim); cursor: pointer;
+}
+.gx-x:hover { color: var(--text); background: var(--pressed-bg); }
+.gx-c-name { display: flex; align-items: center; gap: 8px; padding-right: 30px; font-size: 16px; font-weight: 600; word-break: break-all; }
+.gx-c-name i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.gx-c-name a { color: var(--text); text-decoration: none; }
+.gx-c-name a:hover { color: var(--accent-text); }
+.gx-c-full { margin: 2px 0 8px 18px; font-size: 11px; color: var(--text-muted); word-break: break-all; }
+.gx-c-desc { margin: 0 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--text-body); }
+.gx-c-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.gx-c-tags span { font-size: 10.5px; padding: 2px 9px; border-radius: 999px; background: var(--active-bg); color: var(--text-dim); }
+.gx-c-tags span[style] { color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); font-weight: 600; }
+.gx-c-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+.gx-c-grid div { padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--border-faint); }
+.gx-c-grid b { display: block; font-size: 13.5px; font-weight: 600; }
+.gx-c-grid span { font-size: 10.5px; color: var(--text-muted); }
+.gx-btn {
+  display: block; text-align: center; padding: 9px 14px; border-radius: 999px; background: var(--accent); color: #fff;
+  font-size: 12.5px; font-weight: 600; text-decoration: none; transition: transform .15s var(--gx-spring), filter var(--t);
+}
+.gx-btn:hover { filter: brightness(1.1); }
+.gx-btn:active { transform: scale(.97); }
+
+/* ── Timeline ────────────────────────────────────────────────── */
+.gx-time {
+  left: 50%; bottom: 18px; transform: translateX(-50%); width: min(560px, calc(100% - 28px));
+  display: flex; align-items: center; gap: 10px; padding: 5px 16px 5px 6px; border-radius: 999px;
+}
+.gx-time.hide { display: none; }
+.gx-time input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.gx-time #gx-play { color: var(--accent-text); }
+#gx-date { min-width: 70px; text-align: right; font-size: 12px; color: var(--text-dim); }
+#gx-vis { min-width: 52px; text-align: right; font-size: 11px; font-weight: 500; color: var(--text-muted); }
+
+.gx-hint { position: absolute; z-index: 2; left: 50%; bottom: 66px; transform: translateX(-50%); font-size: 11px; color: var(--text-muted); white-space: nowrap; pointer-events: none; opacity: .7; }
+
+/* ── Tooltip ─────────────────────────────────────────────────── */
+.gx-tip {
+  left: 0; top: 0; padding: 7px 12px; border-radius: 12px; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity .12s;
+  display: flex; flex-direction: column; gap: 1px; white-space: nowrap;
+}
+.gx-tip.show { opacity: 1; }
+.gx-tip span { font-size: 11px; color: var(--text-dim); }
+
+/* ── Loading / error ─────────────────────────────────────────── */
+.gx-state {
+  position: absolute; inset: 0; z-index: 5; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: rgba(11, 12, 15, .7); color: var(--text-dim); font-size: 13px; text-align: center; padding: 0 24px;
+}
+.gx-state.show { display: flex; }
+.gx-state p { max-width: 420px; line-height: 1.6; }
+#galaxyOverlay .gx-pill {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-dim); font: inherit; font-size: 12px; font-weight: 500;
+  padding: 6px 16px; border-radius: 999px; cursor: pointer;
+}
+#galaxyOverlay .gx-pill.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+@media (max-width: 900px) {
+  .gx-brand em, .gx-hint { display: none; }
+  .gx-search { width: 190px; }
+  .gx-legend { width: 180px; }
+  .gx-card { width: min(300px, calc(100% - 28px)); top: auto; bottom: 74px; }
+}

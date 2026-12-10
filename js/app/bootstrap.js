@@ -10,6 +10,7 @@ import { createPublish } from '../modules/publish/index.js';
 import { createSync } from '../modules/sync/index.js';
 import { createNotes } from '../modules/notes/index.js';
 import { createReports } from '../modules/reports/index.js';
+import { createGalaxy } from '../modules/galaxy/index.js';
 
 const g = name => window[name];
 
@@ -150,13 +151,50 @@ window.OfflineQueue = { save: Sync.save, drain: Sync.drain, pendingCount: Sync.p
 
 
 // ── Reports ─────────────────────────────────────────────────────────────────
-window.Reports = createReports({
+const Reports = window.Reports = createReports({
     localStorage: window.localStorage,
     fetch: (...args) => window.fetch(...args),
     now: () => Date.now(),
     sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     getToken: () => g('getTokenLocally')?.() || '',
     getOwner: () => window.currentActiveVault?.owner || null,
+    toast: (msg, type) => g('showToast')?.(msg, type),
+});
+
+
+// ── Galaxy (3D view of the repositories, three.js is loaded on first open) ──
+const THREE_URLS = [
+    'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+    'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+];
+let threePromise = null;
+
+function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = () => { s.remove(); reject(new Error(`Failed to load ${src}`)); };
+        document.head.appendChild(s);
+    });
+}
+
+function loadThree() {
+    if (window.THREE) return Promise.resolve(window.THREE);
+    threePromise ||= (async () => {
+        for (const url of THREE_URLS) {
+            try { await loadScriptOnce(url); if (window.THREE) return window.THREE; } catch { /* try the next mirror */ }
+        }
+        throw new Error('three.js не загрузился. Проверь интернет и попробуй ещё раз');
+    })().catch(e => { threePromise = null; throw e; });
+    return threePromise;
+}
+
+window.Galaxy = createGalaxy({
+    loadThree,
+    load: () => Reports.load(),
+    snapshot: () => Reports.snapshot(),
+    subscribe: fn => Reports.subscribe(fn),
     toast: (msg, type) => g('showToast')?.(msg, type),
 });
 

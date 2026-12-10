@@ -7,7 +7,7 @@
 // On prod this is always false (SW caches everything for speed/offline)
 const DEV_MODE = false;
 
-const CACHE_NAME = 'leaf-v16';
+const CACHE_NAME = 'leaf-v17';
 
 // Local app files to pre-cache on install
 const PRECACHE = [
@@ -58,6 +58,10 @@ const PRECACHE = [
     '/js/modules/reports/client.js',
     '/js/modules/reports/store.js',
     '/js/modules/reports/view.js',
+    '/js/modules/galaxy/index.js',
+    '/js/modules/galaxy/engine.js',
+    '/js/modules/galaxy/scene.js',
+    '/js/modules/galaxy/view.js',
     '/js/modules/search/index.js',
     '/js/modules/search/engine.js',
     '/js/modules/search/indexer.js',
@@ -84,7 +88,8 @@ const PRECACHE = [
     '/js/pdf-pptx-viewer.js',
     '/js/markdown-worker.js',
     '/css/planner.css',
-    '/css/reports.css'
+    '/css/reports.css',
+    '/css/galaxy.css'
 ];
 
 // ── Install: pre-cache app shell ──────────────────────────────────
