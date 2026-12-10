@@ -198,6 +198,29 @@ window.Galaxy = createGalaxy({
     toast: (msg, type) => g('showToast')?.(msg, type),
 });
 
+// ── Workspace menu (Planner / Reports / Galaxy live behind one toolbar button) ──
+(() => {
+    const btn = document.getElementById('workspaceBtn');
+    const menu = document.getElementById('workspaceDropdown');
+    const wrap = document.getElementById('workspaceWrap');
+    if (!btn || !menu) return;
+
+    const close = () => { menu.classList.remove('show'); btn.classList.remove('active'); };
+    btn.addEventListener('click', e => {
+        e.stopPropagation();
+        const open = menu.classList.toggle('show');
+        btn.classList.toggle('active', open);
+        if (!open) return;
+        const r = btn.getBoundingClientRect();
+        menu.style.top = (r.bottom + 6) + 'px';
+        // keep the menu inside the viewport on narrow sidebars
+        menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+    });
+    menu.addEventListener('click', close);
+    document.addEventListener('click', e => { if (!wrap.contains(e.target)) close(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+})();
+
 window.addEventListener('online', () => Sync.drain());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Sync.drain(); });
 setTimeout(() => Sync.drain(), 3000);

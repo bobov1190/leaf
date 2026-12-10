@@ -210,23 +210,39 @@
                             </button>
                         </div>
                     </div>
-                    <button class="ib" id="plannerBtn" title="Planner" onclick="Planner.open()">
-                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <rect x="3" y="4" width="18" height="18" rx="2" stroke-width="1.8" />
-                            <path d="M16 2v4M8 2v4M3 10h18" stroke-width="1.8" stroke-linecap="round" />
-                        </svg>
-                    </button>
-                    <button class="ib" id="reportsBtn" title="Reports" onclick="Reports.open()">
-                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke-width="1.8" stroke-linecap="round" />
-                        </svg>
-                    </button>
-                    <button class="ib" id="galaxyBtn" title="Repository galaxy (3D)" onclick="Galaxy.open()">
-                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <circle cx="12" cy="12" r="2.2" stroke-width="1.8" />
-                            <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-30 12 12)" stroke-width="1.8" />
-                        </svg>
-                    </button>
+                    <!-- Workspace dropdown: Planner / Reports / Galaxy -->
+                    <div class="create-dropdown-wrap" id="workspaceWrap">
+                        <button class="ib" id="workspaceBtn" title="Workspace" aria-haspopup="true">
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <rect x="3" y="3" width="7.5" height="7.5" rx="2" stroke-width="1.8" />
+                                <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" stroke-width="1.8" />
+                                <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" stroke-width="1.8" />
+                                <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" stroke-width="1.8" />
+                            </svg>
+                        </button>
+                        <div class="create-dropdown" id="workspaceDropdown">
+                            <button class="create-dropdown-item" id="plannerBtn" onclick="Planner.open()">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" stroke-width="1.8" />
+                                    <path d="M16 2v4M8 2v4M3 10h18" stroke-width="1.8" stroke-linecap="round" />
+                                </svg>
+                                <span>Planner</span>
+                            </button>
+                            <button class="create-dropdown-item" id="reportsBtn" onclick="Reports.open()">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke-width="1.8" stroke-linecap="round" />
+                                </svg>
+                                <span>Reports</span>
+                            </button>
+                            <button class="create-dropdown-item" id="galaxyBtn" onclick="Galaxy.open()">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="2.2" stroke-width="1.8" />
+                                    <ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-30 12 12)" stroke-width="1.8" />
+                                </svg>
+                                <span>Galaxy</span>
+                            </button>
+                        </div>
+                    </div>
                     <button class="ib" id="tokenBtn" title="GitHub token">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
