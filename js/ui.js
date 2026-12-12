@@ -341,6 +341,16 @@ function updateVaultDisplay(vault) {
     const el = document.getElementById('vaultSubtitle');
     if (el) el.textContent = vault ? `${vault.owner}/${vault.repo}` : 'No repository';
     window.currentActiveVault = vault;
+
+    // Offline-first: remember the active vault so the app can open it without Firestore next time
+    if (vault && vault.owner && vault.repo) {
+        try {
+            localStorage.setItem('leaf:lastVault', JSON.stringify({
+                uid: (typeof currentUser !== 'undefined' && currentUser?.uid) || null,
+                vault: { id: vault.id, owner: vault.owner, repo: vault.repo, name: vault.name },
+            }));
+        } catch { /* storage full or blocked */ }
+    }
 }
 
 function showNoVaultsMessage() {

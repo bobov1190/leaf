@@ -29,7 +29,7 @@
         const hasVault = !!(window.currentActiveVault);
 
         // ── Sandbox (anonymous) state ─────────────────────────────────────────
-        if (isAnon) {
+        if (isAnon && !(window.fileStructure && window.fileStructure.length)) {
             ca.innerHTML = `
             <div class="sg-wrap fade-in">
                 <div class="sg-header">
@@ -73,7 +73,9 @@
         }
 
         // ── GitHub user: only need to add a repo ─────────────────────────────
-        if (hasVault) {
+        if (hasVault || isAnon) {
+            // Working start screen (Today / recent files) — see quick-access.js
+            if (window.LeafQuick) { ca.innerHTML = LeafQuick.startScreen(); return; }
             ca.innerHTML = `
             <div class="sg-wrap fade-in">
                 <div class="sg-done-state">

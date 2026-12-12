@@ -100,6 +100,20 @@ async function refreshRepository() {
     if (icon) icon.style.animation = '';
 }
 
+/** Same filtering for a fresh GitHub tree and for the saved offline copy. */
+function _applyTreeItems(items) {
+    setState('fileStructure', items.filter(i =>
+        i.type === 'tree' || (i.type === 'blob' && (isTextFile(i.path) || isViewerFile(i.path)))
+    ));
+
+    // Hide dotfiles/system entries (e.g. .obsidian, .gitkeep) unless user enabled them
+    if (!showDotFiles) {
+        setState('fileStructure', fileStructure.filter(i =>
+            !i.path.split('/').some(seg => seg.startsWith('.'))
+        ));
+    }
+}
+
 /** Fetches the full file tree from GitHub and renders the sidebar. */
 async function loadRepository() {
     if (isLoading) return;
@@ -111,6 +125,8 @@ async function loadRepository() {
         `<div class="loading"><div class="spinner"></div><div>Loading...</div></div>`;
 
     try {
+        // Offline: skip the request that cannot succeed and go straight to the saved copy
+        if (!navigator.onLine) throw new TypeError('offline');
         const res = await fetch(
             `${api}/git/trees/HEAD?recursive=1&_=${Date.now()}`,
             { headers: authHeaders() }
@@ -122,23 +138,32 @@ async function loadRepository() {
         if (!res.ok)            throw new Error(`GitHub API error: ${res.status}`);
 
         const data = await res.json();
-        setState('fileStructure', data.tree.filter(i =>
-            i.type === 'tree' || (i.type === 'blob' && (isTextFile(i.path) || isViewerFile(i.path)))
-        ));
-
-        // Hide dotfiles/system entries (e.g. .obsidian, .gitkeep) unless user enabled them
-        if (!showDotFiles) {
-            setState('fileStructure', fileStructure.filter(i =>
-                !i.path.split('/').some(seg => seg.startsWith('.'))
-            ));
-        }
+        _applyTreeItems(data.tree);
 
         // Restore collapsed-folder state from Firestore
         if (currentUser) await loadCollapsedState();
 
         renderFileTree();
+
+        // Offline-first: the tree is in hand, so bring the local copy up to date in the background
+        window.LeafSync?.pullTree(data.tree);
     } catch (err) {
         console.error(err);
+
+        // No connection: show the saved copy of the vault instead of an error
+        if ((!navigator.onLine || err instanceof TypeError) && window.LeafSync) {
+            try {
+                const saved = await window.LeafSync.offlineTree();
+                if (saved.length) {
+                    _applyTreeItems(saved);
+                    renderFileTree();
+                    showToast('Offline — showing the copy saved on this device');
+                    return;
+                }
+            } catch (e) {
+                console.error('[offline] could not read the saved copy:', e);
+            }
+        }
         document.getElementById('fileTree').innerHTML = `
             <div class="error">${err.message}<br><br>
             <small style="cursor:pointer;text-decoration:underline"

@@ -130,6 +130,12 @@ const Sync = createSync({
     isOnline: () => navigator.onLine,
     toast: (msg, type) => g('showToast')?.(msg, type),
 
+    // Offline-first: the local version always wins a conflict (GitHub keeps the old one in history)
+    getConflictPolicy: () => 'mine',
+
+    // Bodies worth keeping for offline use: notes, code and the PDF/PPTX the viewers open
+    isWanted: path => (typeof isTextFile === 'function' && isTextFile(path)) || (typeof isViewerFile === 'function' && isViewerFile(path)),
+
     onSaved: clearDraft,
 
     onSynced({ file, sha, content }) {
@@ -142,6 +148,21 @@ const Sync = createSync({
         legacyFileCache()?.delete(file);
         clearDraft(file);
         if (file === openFilePath()) g('loadFile')?.(file, true);
+    },
+
+    // A pull brought changes from GitHub: drop stale caches, refresh the tree and the open note
+    onPulled({ added, updated, removed }, { treeKnown }) {
+        const cache = legacyFileCache();
+        [...updated, ...removed].forEach(file => cache?.delete(file));
+        if (!treeKnown && (added.length || removed.length)) g('loadRepository')?.();
+        const open = openFilePath();
+        if (!open) return;
+        const dirty = typeof _leDirty !== 'undefined' && _leDirty;
+        if (removed.includes(open)) {
+            g('showToast')?.(`${open} was deleted on GitHub`, 'error');
+        } else if (updated.includes(open) && !dirty && !Sync.drafts.hasPendingDraft(open, null)) {
+            g('loadFile')?.(open, true);
+        }
     },
 });
 
@@ -221,6 +242,11 @@ window.Galaxy = createGalaxy({
     document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
 
-window.addEventListener('online', () => Sync.drain());
-document.addEventListener('visibilitychange', () => { if (!document.hidden) Sync.drain(); });
-setTimeout(() => Sync.drain(), 3000);
+// ── Offline-first triggers: connection back, tab visible again, and a slow heartbeat ──
+const syncSoon = () => Sync.syncNow();
+window.addEventListener('online', () => { Sync.setStatus('synced'); syncSoon(); });
+window.addEventListener('offline', () => Sync.setStatus('offline'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncSoon(); });
+setInterval(() => { if (!document.hidden && navigator.onLine) syncSoon(); }, 60_000);
+setTimeout(syncSoon, 3000);
+if (!navigator.onLine) Sync.setStatus('offline');

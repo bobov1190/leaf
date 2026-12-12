@@ -1,4 +1,12 @@
-export function createIdbStore(idb, { name = 'leaf-offline', version = 1, storeName = 'write-queue' } = {}) {
+// One IndexedDB database, three object stores, all keyed by `path`:
+//   write-queue  edits that still have to reach GitHub
+//   mirror       the local copy of the vault (tree + file bodies)
+//   meta         small bookkeeping records (overwrite log)
+// Version 2 only adds `mirror` and `meta`; existing queue records are untouched.
+
+const STORES = ['write-queue', 'mirror', 'meta'];
+
+export function createIdbStore(idb, { name = 'leaf-offline', version = 2, storeName = 'write-queue' } = {}) {
     let dbPromise = null;
 
     function open() {
@@ -9,8 +17,10 @@ export function createIdbStore(idb, { name = 'leaf-offline', version = 1, storeN
             req.onsuccess = () => resolve(req.result);
             req.onupgradeneeded = e => {
                 const db = e.target.result;
-                if (!db.objectStoreNames.contains(storeName)) {
-                    db.createObjectStore(storeName, { keyPath: 'path' }).createIndex('vault', 'vault', { unique: false });
+                for (const s of STORES) {
+                    if (db.objectStoreNames.contains(s)) continue;
+                    const os = db.createObjectStore(s, { keyPath: 'path' });
+                    if (s !== 'meta') os.createIndex('vault', 'vault', { unique: false });
                 }
             };
         }).catch(err => {
@@ -31,10 +41,32 @@ export function createIdbStore(idb, { name = 'leaf-offline', version = 1, storeN
         });
     }
 
+    // Walks every record and keeps what `mapper` returns (undefined = skip).
+    // Lets callers list the mirror without holding every file body in memory.
+    async function scan(mapper) {
+        const db = await open();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readonly');
+            const out = [];
+            const req = tx.objectStore(storeName).openCursor();
+            req.onsuccess = () => {
+                const cursor = req.result;
+                if (!cursor) return;
+                const item = mapper(cursor.value);
+                if (item !== undefined) out.push(item);
+                cursor.continue();
+            };
+            tx.oncomplete = () => resolve(out);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+    }
+
     return {
         put: record => run('readwrite', s => s.put(record)),
         get: key => run('readonly', s => s.get(key)),
         delete: key => run('readwrite', s => s.delete(key)),
         getAll: () => run('readonly', s => s.getAll()),
+        scan,
     };
 }

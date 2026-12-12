@@ -55,5 +55,17 @@ assert.equal(files.get('Welcome #1.md'), 'héllo');
 assert.equal(files.get('dir/старая.md'), 'ALREADY IN REPO', 'existing repo file must not be overwritten');
 assert.equal(loaded, 1);
 assert.match(toasts.at(-1).m, /^1 file\(s\) migrated/);
+// the migrated file leaves the sandbox, the one that failed stays (with its folder entry and content)
+const left = JSON.parse(ls.get('leaf_sandbox_files'));
+assert.deepEqual(left.map(f => f.path).sort(), ['dir', 'dir/старая.md']);
+assert.equal(ls.has('leaf_sandbox_cnt_Welcome #1.md'), false);
+assert.equal(ls.get('leaf_sandbox_cnt_dir/старая.md'), 'two');
+assert.ok(toasts.some(t => /1 file\(s\) could not be migrated/.test(t.m) && t.t === 'error'));
+
+// second run: everything succeeds, the sandbox is cleared completely
+files.delete('dir/старая.md');
+await sandbox.__m('o', 'r', 'secret-token');
+assert.equal(files.get('dir/старая.md'), 'two');
 assert.equal(ls.has('leaf_sandbox_files'), false);
-console.log('ok  sandbox migration: odd names, token passed, no overwrite, 1 of 2 migrated');
+assert.equal(ls.has('leaf_sandbox_cnt_dir/старая.md'), false);
+console.log('ok  sandbox migration: odd names, token passed, no overwrite, failed files stay until they upload');

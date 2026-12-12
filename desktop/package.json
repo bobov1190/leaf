@@ -1,0 +1,52 @@
+{
+  "name": "leaf-desktop",
+  "version": "1.0.0",
+  "description": "Leaf: offline-first notes synced with GitHub",
+  "main": "main.js",
+  "private": true,
+  "author": "Brayn",
+  "scripts": {
+    "prepare-app": "node prepare-app.js",
+    "start": "npm run prepare-app && electron .",
+    "dist": "npm run prepare-app && electron-builder --win"
+  },
+  "build": {
+    "appId": "app.leaf.desktop",
+    "productName": "Leaf",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "app/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Leaf-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Leaf-${version}-portable.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

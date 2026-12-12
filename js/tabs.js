@@ -186,6 +186,13 @@ function showEmptyTab() {
     const fp = document.getElementById('navFilepath');
     if (fp) fp.innerHTML = `<span style="opacity:.5">Select a file</span>`;
 
+    if (window.LeafQuick) {
+        // Working start screen (Today / recent files) — see quick-access.js
+        document.getElementById('contentArea').innerHTML = LeafQuick.startScreen();
+        updateStatusBar();
+        return;
+    }
+
     document.getElementById('contentArea').innerHTML = `
         <div class="welcome fade-in">
             <div class="welcome-icon">📝</div>

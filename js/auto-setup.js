@@ -174,6 +174,7 @@ async function _migrateSandboxToGitHub(owner, repo, token) {
     const repoApi = createClient({ getToken: () => token }).repo(`${owner}/${repo}`);
 
     let uploaded = 0;
+    const failed = new Set();
     for (const file of blobs) {
         const content = localStorage.getItem(CONTENT_PFX + file.path) || '';
         try {
@@ -184,13 +185,19 @@ async function _migrateSandboxToGitHub(owner, repo, token) {
                 message: `Import from Sandbox: ${file.path.split('/').pop()}`,
             });
             uploaded++;
-        } catch (e) { console.warn('[migrate]', file.path, e.message || e); }
+        } catch (e) { failed.add(file.path); console.warn('[migrate]', file.path, e.message || e); }
     }
 
-    // Clear sandbox from localStorage
-    localStorage.removeItem(FS_KEY);
-    blobs.forEach(f => localStorage.removeItem(CONTENT_PFX + f.path));
-
+    // Clear from the sandbox only what reached the repo; failed files stay so nothing is lost
+    blobs.filter(f => !failed.has(f.path)).forEach(f => localStorage.removeItem(CONTENT_PFX + f.path));
+    if (failed.size === 0) {
+        localStorage.removeItem(FS_KEY);
+    } else {
+        localStorage.setItem(FS_KEY, JSON.stringify(
+            sandboxFiles.filter(f => f.type !== 'blob' || failed.has(f.path))
+        ));
+        showToast(`${failed.size} file(s) could not be migrated and stay in the Sandbox`, 'error');
+    }
     if (uploaded > 0) {
         showToast(`${uploaded} file(s) migrated from Sandbox to leafrepo ✓`, 'success');
         await loadRepository();

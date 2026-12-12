@@ -129,7 +129,14 @@ export function createClient({ getToken, fetch: fetchFn = (...a) => fetch(...a) 
             return { sha: created.sha };
         }
 
-        return { getFile, readText, getBytes, listDir, getSha, putFile, putBytes, createText, deleteFile, moveFile };
+        // The whole repository tree in one request: [{ path, type, sha, size }]. `truncated` is
+        // true when GitHub cut the list (very large repos); callers must not treat it as complete.
+        async function getTree() {
+            const data = await request(name, 'GET', '/git/trees/HEAD?recursive=1');
+            return { tree: data.tree || [], truncated: !!data.truncated };
+        }
+
+        return { getFile, readText, getBytes, listDir, getSha, putFile, putBytes, createText, deleteFile, moveFile, getTree };
     }
 
     return { repo };

@@ -11,6 +11,8 @@ const STATES = {
     synced: { text: '✓ Synced', color: 'var(--green,#3ec88c)', hide: true },
     local: { text: '💾 Saved locally', color: 'var(--text,#e0e0e0)' },
     syncing: { text: '↑ Syncing…', color: 'var(--accent-text,#c4b8ff)' },
+    pulling: { text: '↓ Updating from GitHub…', color: 'var(--accent-text,#c4b8ff)' },
+    offline: { text: '📴 Offline · changes are saved on this device', color: 'var(--text,#e0e0e0)' },
     error: { text: '✗ Sync failed', color: 'var(--red,#e05870)', hide: true },
     conflict: { text: '⚠ Sync conflict', color: 'var(--red,#e05870)' },
 };

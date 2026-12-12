@@ -1,10 +1,22 @@
 import { textToBase64, base64ToText } from './codec.js';
 
 const keyOf = (vault, file) => `${vault}\u0000${file}`;
-const normalize = record => ({ status: 'pending', file: record.path, ...record });
+const normalize = record => ({ status: 'pending', kind: 'put', file: record.path, ...record });
 const STOP_KINDS = new Set(['auth', 'rate', 'network', 'norepo']);
 
-export function createQueue({ store, client, getVault, getToken, isOnline, now = () => Date.now(), emit = {} }) {
+// Body of a put record: text edits carry `content`, binary uploads and moves carry `base64`.
+const bodyOf = record => record.base64 ?? textToBase64(record.content ?? '');
+const sameBody = (remote, record) =>
+    typeof record.content === 'string' && record.base64 == null
+        ? base64ToText(remote.base64) === record.content
+        : remote.base64 === record.base64;
+
+// conflictPolicy: 'mine' = the local version always wins (the remote one stays in git history),
+//                 'ask'  = park the file and let the person choose (old behaviour).
+export function createQueue({
+    store, client, mirror, getVault, getToken, isOnline,
+    conflictPolicy = () => 'ask', now = () => Date.now(), emit = {},
+}) {
     const tails = new Map();
     const lastPushed = new Map();
     let draining = false;
@@ -33,10 +45,24 @@ export function createQueue({ store, client, getVault, getToken, isOnline, now =
 
     async function finish(record, sha) {
         const stored = await store.get(record.path);
-        if (stored && stored.ts === record.ts) await store.delete(record.path);
+        if (stored && stored.ts === record.ts) {
+            await store.delete(record.path);
+            await mirror?.putClean(record.vault, record.file, { sha, base64: bodyOf(record) });
+        }
         lastPushed.set(record.path, sha);
         emit.onSynced?.({ file: record.file, sha, content: record.content });
         return { status: 'synced', sha };
+    }
+
+    async function finishDelete(record) {
+        const stored = await store.get(record.path);
+        if (stored && stored.ts === record.ts) {
+            await store.delete(record.path);
+            await mirror?.remove(record.vault, record.file);
+        }
+        lastPushed.delete(record.path);
+        emit.onDeleted?.({ file: record.file });
+        return { status: 'synced' };
     }
 
     async function markConflict(record, remote) {
@@ -53,18 +79,25 @@ export function createQueue({ store, client, getVault, getToken, isOnline, now =
     }
 
     async function push(record) {
+        if (record.kind === 'delete') return pushDelete(record);
         const api = client.repo(record.vault);
+        const mine = conflictPolicy() === 'mine';
         let sha = record.sha;
-        for (let attempt = 0; attempt < 2; attempt++) {
+        for (let attempt = 0; attempt < (mine ? 3 : 2); attempt++) {
             try {
                 const res = await api.putFile({
                     path: record.file,
-                    base64: textToBase64(record.content),
+                    base64: bodyOf(record),
                     sha,
                     message: record.commitMessage || `Update ${record.file.split('/').pop()}`,
                 });
                 return await finish(record, res.sha);
             } catch (err) {
+                // The remote file is gone but we still hold its old sha: recreate it.
+                if (mine && sha && err.kind === 'notfound') {
+                    sha = undefined;
+                    continue;
+                }
                 if (err.kind !== 'conflict') return fail(record, err);
                 let remote;
                 try {
@@ -73,9 +106,20 @@ export function createQueue({ store, client, getVault, getToken, isOnline, now =
                     if (e.kind !== 'notfound') return fail(record, e);
                     remote = null;
                 }
-                if (remote && base64ToText(remote.base64) === record.content) return finish(record, remote.sha);
+                if (remote && sameBody(remote, record)) return finish(record, remote.sha);
                 if (remote && attempt === 0 && remote.sha === lastPushed.get(record.path)) {
                     sha = remote.sha;
+                    continue;
+                }
+                if (mine) {
+                    // Local wins: write over whatever is on GitHub. Its sha is logged so the
+                    // overwritten version can be restored from git history.
+                    if (remote) {
+                        const info = { file: record.file, vault: record.vault, overwrittenSha: remote.sha };
+                        await mirror?.logOverwrite(record.vault, info);
+                        emit.onOverwritten?.(info);
+                    }
+                    sha = remote ? remote.sha : undefined;
                     continue;
                 }
                 return markConflict(record, remote);
@@ -84,12 +128,35 @@ export function createQueue({ store, client, getVault, getToken, isOnline, now =
         return fail(record, new Error('Push did not settle'));
     }
 
+    // Deletes always win: the file is removed with whatever sha it has on GitHub right now.
+    async function pushDelete(record) {
+        const api = client.repo(record.vault);
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                const sha = await api.getSha(record.file);
+                if (sha) {
+                    await api.deleteFile({
+                        path: record.file,
+                        sha,
+                        message: record.commitMessage || `Delete ${record.file.split('/').pop()}`,
+                    });
+                }
+                return await finishDelete(record);
+            } catch (err) {
+                if (err.kind === 'notfound') return finishDelete(record);
+                if (err.kind !== 'conflict') return fail(record, err);
+            }
+        }
+        return fail(record, new Error('Delete did not settle'));
+    }
+
     function save(file, content, sha, commitMessage) {
         const vault = vaultId() || 'default';
         const key = keyOf(vault, file);
         return lock(key, async () => {
             const record = { path: key, file, content, sha, commitMessage, vault, ts: now(), status: 'pending' };
             await store.put(record);
+            if (vault !== 'default') await mirror?.putDirty(vault, file, { base64: textToBase64(content), sha });
             emit.onSaved?.(file);
             emit.onStatus?.('local');
             if (vault === 'default' || !isOnline()) return { status: 'queued', sha };
@@ -97,6 +164,20 @@ export function createQueue({ store, client, getVault, getToken, isOnline, now =
             const res = await push(record);
             emit.onStatus?.(statusOf(res));
             return res;
+        });
+    }
+
+    // Local create / delete / binary upload. Only stores the change (and updates the mirror so
+    // the app already shows it); `drain` delivers it. One record per path: the last change wins.
+    function enqueue({ vault, file, kind = 'put', content, base64, sha, commitMessage }) {
+        const key = keyOf(vault, file);
+        return lock(key, async () => {
+            const record = { path: key, file, kind, content, base64, sha, commitMessage, vault, ts: now(), status: 'pending' };
+            await store.put(record);
+            if (kind === 'delete') await mirror?.markDeleted(vault, file);
+            else await mirror?.putDirty(vault, file, { base64: bodyOf(record), sha });
+            emit.onStatus?.('local');
+            return { status: 'queued', sha };
         });
     }
 
@@ -108,7 +189,11 @@ export function createQueue({ store, client, getVault, getToken, isOnline, now =
         try {
             const all = (await store.getAll()).map(normalize).filter(r => r.vault === vault);
             all.filter(r => r.status === 'conflict').forEach(r => emit.onConflict?.(r));
-            const items = all.filter(r => r.status !== 'conflict');
+            // Uploads before deletes: if the connection drops halfway through a move,
+            // the data is never in neither place.
+            const items = all
+                .filter(r => r.status !== 'conflict')
+                .sort((a, b) => (a.kind === 'delete') - (b.kind === 'delete'));
             if (!items.length) return;
 
             emit.onStatus?.('syncing');
@@ -146,6 +231,7 @@ export function createQueue({ store, client, getVault, getToken, isOnline, now =
             const record = normalize(stored);
             if (choice === 'theirs') {
                 await store.delete(key);
+                await mirror?.remove(record.vault, record.file);
                 emit.onRemoteTaken?.({ file: record.file });
                 emit.onStatus?.('synced');
                 return { status: 'theirs' };
@@ -174,5 +260,14 @@ export function createQueue({ store, client, getVault, getToken, isOnline, now =
         }
     }
 
-    return { save, drain, resolve, pendingCount };
+    // Files of one vault that still have a local change waiting (conflicts included).
+    async function pendingFiles(vault) {
+        try {
+            return new Set((await store.getAll()).map(normalize).filter(r => r.vault === vault).map(r => r.file));
+        } catch {
+            return new Set();
+        }
+    }
+
+    return { save, enqueue, drain, resolve, pendingCount, pendingFiles };
 }

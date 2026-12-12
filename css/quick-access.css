@@ -1,0 +1,223 @@
+/* ═══════════════════════════════════════════════════════════════
+   QUICK-ACCESS.CSS — Today button, Pinned/Recent strip, start screen,
+   sidebar resize handle. Pairs with js/quick-access.js
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Sidebar strip ────────────────────────────────── */
+.qs {
+  padding: 8px 8px 6px;
+  border-bottom: 1px solid var(--border-faint);
+  flex-shrink: 0;
+}
+.qs.hidden { display: none; }
+
+.qs-actions { display: flex; gap: 6px; }
+
+.qs-today {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: var(--r);
+  background: var(--accent-dim);
+  border: 1px solid rgba(124,106,247,.28);
+  color: var(--accent-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+.qs-today:hover { background: var(--accent-glow); border-color: rgba(124,106,247,.5); }
+.qs-today span { flex: 1; text-align: left; }
+.qs-today kbd,
+.qs-start-btn kbd,
+.qs-start-keys kbd {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255,255,255,.07);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+
+.qs-add {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r);
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+.qs-add:hover { background: var(--hover-bg); color: var(--text); }
+
+.qs-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 9px 2px 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  user-select: none;
+}
+.qs-label-toggle { cursor: pointer; }
+.qs-label-toggle:hover { color: var(--text-dim); }
+.qs-label-toggle svg { transform: rotate(90deg); transition: transform var(--t); }
+.qs-label-toggle.collapsed svg { transform: rotate(0deg); }
+
+.qs-list { max-height: 190px; overflow-y: auto; }
+
+.qs-item {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 24px 4px 8px;
+  border-radius: var(--r);
+  font-size: 12.5px;
+  color: var(--text-body);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background var(--t), color var(--t);
+}
+.qs-item:hover  { background: var(--hover-bg); color: var(--text); }
+.qs-item.active { background: var(--active-bg); color: var(--text); }
+.qs-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.qs-dir  { font-size: 10.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
+
+.qs-pin {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--t), color var(--t), background var(--t);
+}
+.qs-item:hover .qs-pin { opacity: 1; }
+.qs-pin:hover { background: var(--pressed-bg); color: var(--text); }
+.qs-pin.on { opacity: 1; color: var(--accent-text); }
+
+/* ── Start screen ─────────────────────────────────── */
+.qs-start-wrap {
+  min-height: calc(100vh - 140px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+}
+.qs-start { width: 100%; max-width: 460px; }
+
+.qs-start-date {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -.01em;
+  color: var(--text);
+  margin-bottom: 18px;
+}
+
+.qs-start-actions { display: flex; gap: 8px; margin-bottom: 26px; }
+.qs-start-btn {
+  height: 38px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--r-lg);
+  background: transparent;
+  border: 1px solid var(--border-med);
+  color: var(--text-body);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+.qs-start-btn:hover { background: var(--hover-bg); color: var(--text); }
+.qs-start-btn.primary {
+  flex: 1;
+  background: var(--accent-dim);
+  border-color: rgba(124,106,247,.35);
+  color: var(--accent-text);
+}
+.qs-start-btn.primary span { flex: 1; text-align: left; }
+.qs-start-btn.primary:hover { background: var(--accent-glow); border-color: rgba(124,106,247,.55); }
+
+.qs-start-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.qs-start-list { margin-bottom: 26px; }
+.qs-start-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--r);
+  cursor: pointer;
+  font-size: 13.5px;
+  color: var(--text-body);
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background var(--t), color var(--t);
+}
+.qs-start-item:hover { background: var(--hover-bg); color: var(--text); }
+.qs-start-item .qs-dir { font-size: 11.5px; }
+
+.qs-start-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.qs-start-keys kbd { margin-right: 4px; }
+
+/* ── Sidebar resize handle ────────────────────────── */
+.qs-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 5px;
+  cursor: col-resize;
+  z-index: 30;
+  transition: background var(--t);
+}
+.qs-resize:hover,
+body.qs-resizing .qs-resize { background: var(--accent-glow); }
+
+body.qs-resizing { cursor: col-resize; user-select: none; }
+body.qs-resizing .sidebar,
+body.qs-resizing .sidebar-toggle { transition: none !important; }
+
+@media (max-width: 768px) {
+  .qs-resize { display: none; }
+}
