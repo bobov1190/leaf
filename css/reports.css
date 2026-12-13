@@ -180,6 +180,8 @@
 .rp-ch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .rp-ch input { background: var(--bg2); color: var(--text); border: 1px solid var(--border-med); border-radius: var(--r-lg); padding: 6px 10px; font: inherit; color-scheme: dark; }
 .rp-ch input[data-y="name"] { flex: 1; min-width: 160px; }
+.rp-date { background: var(--bg2); color: var(--text); border: 1px solid var(--border-med); border-radius: var(--r-lg); padding: 3px 8px; margin-right: 4px; font: inherit; color-scheme: dark; }
+.rp-pick { align-items: center; }
 
 .rp-toolbar { flex-wrap: wrap; }
 .rp-scroll { max-height: 460px; overflow: auto; margin: -4px -6px; }

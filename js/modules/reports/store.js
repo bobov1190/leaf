@@ -78,6 +78,9 @@ export function createStore(host) {
 
     const pending = new Set();
     const chaptersKey = year => `leaf_year::${owner || 'me'}::${year}`;
+    // Ручные периоды репозиториев: { 'owner/repo': { from, to } } — GitHub знает только день заливки, а не реальную работу.
+    const overridesKey = year => `leaf_year_ov::${owner || 'me'}::${year}`;
+    const readOverrides = year => { try { return JSON.parse(ls.getItem(overridesKey(year))) || {}; } catch { return {}; } };
 
     async function loadYear(year, force = false) {
         if (pending.has(year)) return;
@@ -108,6 +111,13 @@ export function createStore(host) {
     return {
         load, scan, loadYear,
         reloadYear: year => loadYear(year, true),
+        overrides: readOverrides,
+        saveOverride(year, full, value) {
+            const all = readOverrides(year);
+            if (value && (value.from || value.to)) all[full] = value; else delete all[full];
+            try { ls.setItem(overridesKey(year), JSON.stringify(all)); }
+            catch { host.toast('Не удалось сохранить период', 'error'); }
+        },
         clearYearError() { st = { ...st, yearError: null }; },
         chapters(year) { try { return JSON.parse(ls.getItem(chaptersKey(year))); } catch { return null; } },
         saveChapters(year, list) {

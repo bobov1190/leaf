@@ -32,7 +32,9 @@ export function presetChapters(login, year, repos) {
             .flatMap(([, d]) => Object.keys(d))
             .filter(d => d !== p.skip).sort();
         const from = p.from || days[0], to = p.to || days[days.length - 1];
-        if (from) list.push({ name: p.name, from, to }); else undated.push(p.name);
+        // Все коммиты главы уложились в 1–2 дня и период не задан вручную — это день заливки, а не работа.
+        const dump = !p.from && new Set(days).size <= 2;
+        if (from) list.push({ name: p.name, from, to, ...(dump ? { dump: true } : {}) }); else undated.push(p.name);
     }
     return { list: list.sort((a, b) => a.from.localeCompare(b.from)), undated, groups: preset.map(p => ({ name: p.name, repos: p.repos })) };
 }
