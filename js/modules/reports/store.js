@@ -87,7 +87,7 @@ export function createStore(host) {
         if (pending.has(year)) return;
         pending.add(year);
         // v2: данные теперь по всем репозиториям (старый кэш v1 их неполный).
-        const cacheKey = `leaf_year_data3::${owner || 'me'}::${year}`;
+        const cacheKey = `leaf_year_data4::${owner || 'me'}::${year}`;
         if (force) st = { ...st, years: { ...st.years, [year]: undefined }, yearError: null };
         try {
             let data = null;
@@ -126,7 +126,7 @@ export function createStore(host) {
                 if (!Object.keys(days).length) return;
                 const next = { ...data, repos: { ...data.repos, [full]: days } };
                 st = { ...st, years: { ...st.years, [year]: next } };
-                try { ls.setItem(`leaf_year_data3::${owner || 'me'}::${year}`, JSON.stringify(next)); } catch { /* quota */ }
+                try { ls.setItem(`leaf_year_data4::${owner || 'me'}::${year}`, JSON.stringify(next)); } catch { /* quota */ }
                 emit();
             } catch (e) { host.toast(`${full}: ${e.message}`, 'error'); }
         },

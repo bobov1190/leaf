@@ -5,6 +5,7 @@ import { presetChapters } from './presets.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5;
+const PAUSE = 30;             // перерыв длиннее стольких дней разрывает скобку на две
 const STEP = 17, CELL = 13, LEFT = 40, TOP = 112, W = 960;
 const COLORS = ['#22262d', '#0e4429', '#006d32', '#26a641', '#39d353'];
 const RED = '#ff4d4d';
@@ -43,20 +44,24 @@ export function yearStats(days, keys) {
     return s;
 }
 
-/**
- * Главы по умолчанию: самые активные проекты, края (5% коммитов) отрезаны от случайных правок.
- * На плакат попадают крупные проекты; все остальные репозитории не пропадают, а идут строкой «ещё в этом году»
- * и в таблице «Все репозитории года» (см. coverage).
- */
+/** Периоды работы по дням с коммитами: от первого до последнего, с разрывом на паузах длиннее PAUSE дней. */
+export function segments(keys) {
+    const out = [];
+    for (const k of [...keys].sort()) {
+        const last = out[out.length - 1];
+        if (last && ms(k) - ms(last[1]) <= PAUSE * DAY) last[1] = k; else out.push([k, k]);
+    }
+    return out;
+}
+
+/** Главы по умолчанию: самые активные репозитории, даты точные, без обрезки краёв. */
 export function autoChapters(repos) {
-    return Object.entries(repos).map(([name, days]) => {
-        const list = Object.entries(days).sort();
-        const total = list.reduce((a, d) => a + d[1], 0);
-        const at = share => { let sum = 0; return (list.find(d => (sum += d[1]) >= total * share) || list[0])[0]; };
-        return { name: name.split('/').pop(), from: at(0.05), to: at(0.95), total };
-    }).filter(c => ms(c.to) - ms(c.from) >= 2 * DAY).sort((a, b) => b.total - a.total).slice(0, MAX_AUTO)
-        .sort((a, b) => a.from.localeCompare(b.from))
-        .map(({ name, from, to }) => ({ name, from, to }));
+    return Object.entries(repos).map(([full, days]) => ({
+        name: full.split('/').pop(), keys: Object.keys(days).sort(), total: Object.values(days).reduce((a, n) => a + n, 0),
+    })).filter(c => c.keys.length && ms(c.keys[c.keys.length - 1]) - ms(c.keys[0]) >= 2 * DAY)
+        .sort((a, b) => b.total - a.total).slice(0, MAX_AUTO)
+        .flatMap(c => segments(c.keys).map(([from, to]) => ({ name: c.name, from, to })))
+        .sort((a, b) => a.from.localeCompare(b.from));
 }
 
 /**
@@ -75,12 +80,10 @@ export function coverage(data, chapters, pre, overrides = {}, hidden = []) {
         const short = full.split('/').pop();
         const days = Object.keys(repos[full] || {}).sort();
         const scanned = days.reduce((a, d) => a + repos[full][d], 0);
-        // Период существования: от 5% до 95% коммитов, чтобы одна случайная правка не растягивала проект на полгода.
-        const at = share => { let sum = 0; return days.find(d => (sum += repos[full][d]) >= scanned * share) || days[0]; };
         // Заливка: вся история уложилась в 1–2 дня (архив залили разом) — это дата загрузки, а не период работы.
         const o = overrides[full] || {};
         const manual = !!(o.from || o.to);
-        let eFrom = o.from || (days.length ? at(0.05) : null), eTo = o.to || (days.length ? at(0.95) : null);
+        let eFrom = o.from || days[0] || null, eTo = o.to || days[days.length - 1] || null;
         if (eFrom && eTo && eFrom > eTo) [eFrom, eTo] = [eTo, eFrom];
         return {
             full, short, days, from: days[0] || null, to: days[days.length - 1] || null,
@@ -94,7 +97,8 @@ export function coverage(data, chapters, pre, overrides = {}, hidden = []) {
 
     // У каждого репозитория вне глав — своя скобка с периодом на плакате; текстом остаются только те, у кого нет дат.
     const extras = rows.filter(r => !r.inChapter && !r.hidden && r.eFrom)
-        .map(r => ({ name: r.short, full: r.full, from: r.eFrom, to: r.eTo, minor: true, dump: r.dump, manual: r.manual }))
+        .flatMap(r => (r.manual ? [[r.eFrom, r.eTo]] : segments(r.days))
+            .map(([from, to]) => ({ name: r.short, full: r.full, from, to, minor: true, dump: r.dump, manual: r.manual })))
         .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
     const rest = [...new Set([
         ...(pre?.undated || []).filter(n => !named.has(lc(n))),
@@ -313,7 +317,8 @@ export function createYear(store, rerender) {
             if (r && !r.eFrom) { await store.loadRepo(year, full); if (S.year !== year) return; r = cover().rows.find(x => x.full === full); }
             if (!r?.eFrom) return store.toast('Коммитов за год не нашлось — впиши даты вручную', 'error');
             unhide(full);
-            const list = [...chapters(), { name: full.split('/').pop(), from: r.eFrom, to: r.eTo }];
+            const spans = r.manual ? [[r.eFrom, r.eTo]] : segments(r.days);
+            const list = [...chapters(), ...spans.map(([from, to]) => ({ name: full.split('/').pop(), from, to }))];
             S.sel = list.length - 1;
             change(list);
         },

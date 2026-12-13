@@ -10,7 +10,7 @@ const API = 'https://api.github.com';
 const MAX_PAGES = 10;
 const SCAN_CONCURRENCY = 4;
 const YEAR_CONCURRENCY = 4;
-const MAX_BRANCHES = 30;
+const MAX_BRANCHES = 100;
 const TOP_REPOS = 10;          // столько крупнейших репозиториев изучается сразу, остальные — по кнопке
 const TIMEOUT = 20000;
 
@@ -147,7 +147,8 @@ export function createClient(host) {
         const jobs = [path(login), ...branches.map(b => path(login, b.name)), ...emails.map(a => path(a))];
         for (const job of jobs) {
             for (const c of await pages(job, 10)) {
-                const day = c.commit?.author?.date?.slice(0, 10);
+                const at = c.commit?.author?.date;
+                const day = at ? localDayKey(new Date(at)) : null;   // день по местному времени, не по UTC
                 if (!day || seen.has(c.sha) || !day.startsWith(`${year}-`)) continue;
                 seen.add(c.sha);
                 days[day] = (days[day] || 0) + 1;

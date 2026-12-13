@@ -7,7 +7,7 @@
 // On prod this is always false (SW caches everything for speed/offline)
 const DEV_MODE = false;
 
-const CACHE_NAME = 'leaf-v27';
+const CACHE_NAME = 'leaf-v28';
 
 // Local app files to pre-cache on install
 const PRECACHE = [
