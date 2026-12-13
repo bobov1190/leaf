@@ -76,8 +76,36 @@ export function createStore(host) {
         emit();
     }
 
+    const pending = new Set();
+    const chaptersKey = year => `leaf_year::${owner || 'me'}::${year}`;
+
+    async function loadYear(year) {
+        if (pending.has(year)) return;
+        pending.add(year);
+        const cacheKey = `leaf_year_data::${owner || 'me'}::${year}`;
+        try {
+            let data = null;
+            try { data = JSON.parse(ls.getItem(cacheKey)); } catch { /* битый кэш */ }
+            if (!data || host.now() - data.at > FRESH_MS) {
+                data = { ...await client.yearData(year), at: host.now() };
+                try { ls.setItem(cacheKey, JSON.stringify(data)); } catch { /* quota */ }
+            }
+            st = { ...st, years: { ...st.years, [year]: data }, yearError: null };
+        } catch (e) {
+            st = { ...st, yearError: e.message };
+        }
+        pending.delete(year);
+        emit();
+    }
+
     return {
-        load, scan,
+        load, scan, loadYear,
+        clearYearError() { st = { ...st, yearError: null }; },
+        chapters(year) { try { return JSON.parse(ls.getItem(chaptersKey(year))); } catch { return null; } },
+        saveChapters(year, list) {
+            try { list ? ls.setItem(chaptersKey(year), JSON.stringify(list)) : ls.removeItem(chaptersKey(year)); }
+            catch { host.toast('Не удалось сохранить главы', 'error'); }
+        },
         get state() { return st; },
         now: () => host.now(),
         toast: (m, t) => host.toast(m, t),

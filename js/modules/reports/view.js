@@ -4,11 +4,12 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import * as E from './engine.js';
+import { createYear } from './year.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
 
-const TABS = [['overview', 'Обзор'], ['repos', 'Репозитории'], ['activity', 'Активность'], ['clean', 'Уборка']];
+const TABS = [['overview', 'Обзор'], ['repos', 'Репозитории'], ['activity', 'Активность'], ['clean', 'Уборка'], ['year', 'Итоги года']];
 const MAX_ROWS = 200;
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
@@ -192,7 +193,8 @@ export function createView(store) {
     }
 
     // ── Render ─────────────────────────────────────────────────────────────
-    const VIEWS = { overview, repos, activity, clean };
+    const yr = createYear(store, () => render());
+    const VIEWS = { overview, repos, activity, clean, year: () => yr.html() };
 
     function render() {
         if (!isOpen()) return;
@@ -273,11 +275,13 @@ export function createView(store) {
             const el = e.target.closest('[data-act]');
             if (!el || el.disabled || el.tagName === 'TH' && e.target.closest('a')) return;
             if (el.tagName === 'INPUT') return;
-            ACTIONS[el.dataset.act]?.(el.dataset.v, el);
+            if (el.dataset.act.startsWith('y-')) yr.click(el.dataset.act, el.dataset.v);
+            else ACTIONS[el.dataset.act]?.(el.dataset.v, el);
         });
         root.addEventListener('change', e => {
             const el = e.target;
-            if (el.matches('input[data-act="pick"]')) ACTIONS.pick(el.dataset.v, el);
+            if (el.dataset.y) yr.input(el);
+            else if (el.matches('input[data-act="pick"]')) ACTIONS.pick(el.dataset.v, el);
             else if (el.id === 'rp-lang') { S.lang = el.value; renderTable(); }
         });
         root.addEventListener('input', e => {

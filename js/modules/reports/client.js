@@ -100,5 +100,58 @@ export function createClient(host) {
         return deep;
     }
 
-    return { listRepos, getProfile, deepScan };
+    /** Календарь вкладов (GraphQL) + свои коммиты по каждому репозиторию и ветке (REST). */
+    async function yearData(year) {
+        if (!host.getToken()) throw new Error('Для итогов года нужен токен GitHub');
+        const since = `${year}-01-01T00:00:00Z`, until = `${year}-12-31T23:59:59Z`;
+        const res = await host.fetch(API + '/graphql', {
+            method: 'POST', headers: headers(),
+            body: JSON.stringify({
+                query: `query($from:DateTime!,$to:DateTime!){viewer{login contributionsCollection(from:$from,to:$to){
+                    contributionCalendar{weeks{contributionDays{date contributionCount}}}}}}`,
+                variables: { from: since, to: until },
+            }),
+        });
+        const json = res.ok ? await res.json() : null;
+        if (!json?.data) throw new Error(json?.errors?.[0]?.message || `GitHub: ${res.status}`);
+        const out = { login: json.data.viewer.login, days: {}, repos: {}, skipped: 0 };
+        for (const w of json.data.viewer.contributionsCollection.contributionCalendar.weeks)
+            for (const d of w.contributionDays) if (d.contributionCount && d.date.startsWith(`${year}-`)) out.days[d.date] = d.contributionCount;
+
+        const pages = async (path, max = 30) => {
+            const all = [];
+            for (let page = 1; page <= max; page++) {
+                const { data } = await get(`${path}&per_page=100&page=${page}`);
+                all.push(...data);
+                if (data.length < 100) break;
+            }
+            return all;
+        };
+        const queue = (await pages('/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed', MAX_PAGES))
+            .filter(r => r.pushed_at >= since);
+        async function worker() {
+            for (let r = queue.shift(); r; r = queue.shift()) {
+                try {
+                    const seen = new Set(), days = {};
+                    for (const br of await pages(`/repos/${r.full_name}/branches?x=1`, 1)) {
+                        const list = await pages(`/repos/${r.full_name}/commits?author=${out.login}&since=${since}&until=${until}&sha=${encodeURIComponent(br.name)}`);
+                        for (const c of list) {
+                            const day = c.commit.author.date.slice(0, 10);
+                            if (seen.has(c.sha) || !day.startsWith(`${year}-`)) continue;
+                            seen.add(c.sha);
+                            days[day] = (days[day] || 0) + 1;
+                        }
+                    }
+                    if (seen.size) out.repos[r.full_name] = days;
+                } catch (e) {
+                    if (e.status === 403) { queue.length = 0; throw e; }
+                    out.skipped++; // пустой или недоступный репозиторий
+                }
+            }
+        }
+        await Promise.all(Array.from({ length: 6 }, worker));
+        return out;
+    }
+
+    return { listRepos, getProfile, deepScan, yearData };
 }

@@ -172,3 +172,11 @@
 .rp-check { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px; cursor: pointer; }
 .rp-check span:nth-of-type(1) { flex: 1; }
 .rp-check input { accent-color: var(--accent); }
+
+/* Итоги года */
+.rp-poster { overflow-x: auto; margin: 14px 0 8px; }
+.rp-poster svg { display: block; margin: 0 auto; }
+.rp-poster rect[data-act] { cursor: pointer; }
+.rp-ch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.rp-ch input { background: var(--bg2); color: var(--text); border: 1px solid var(--border-med); border-radius: var(--r-lg); padding: 6px 10px; font: inherit; color-scheme: dark; }
+.rp-ch input[data-y="name"] { flex: 1; min-width: 160px; }
