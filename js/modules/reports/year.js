@@ -75,18 +75,24 @@ export function coverage(data, chapters, pre) {
         const short = full.split('/').pop();
         const days = Object.keys(repos[full] || {}).sort();
         const scanned = days.reduce((a, d) => a + repos[full][d], 0);
+        // Период существования: от 5% до 95% коммитов, чтобы одна случайная правка не растягивала проект на полгода.
+        const at = share => { let sum = 0; return days.find(d => (sum += repos[full][d]) >= scanned * share) || days[0]; };
         return {
             full, short, days, from: days[0] || null, to: days[days.length - 1] || null,
+            pFrom: days.length ? at(0.05) : null, pTo: days.length ? at(0.95) : null,
             total: scanned || totals[full] || 0,
             inChapter: named.has(lc(short)) || claimed.has(lc(short)),
         };
     }).sort((a, b) => b.total - a.total || a.full.localeCompare(b.full));
 
+    // У каждого репозитория вне глав — своя скобка с периодом на плакате; текстом остаются только те, у кого нет дат.
+    const extras = rows.filter(r => !r.inChapter && r.pFrom).map(r => ({ name: r.short, from: r.pFrom, to: r.pTo, minor: true }))
+        .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
     const rest = [...new Set([
         ...(pre?.undated || []).filter(n => !named.has(lc(n))),
-        ...rows.filter(r => !r.inChapter).map(r => r.short),
+        ...rows.filter(r => !r.inChapter && !r.pFrom).map(r => r.short),
     ])];
-    return { rows, rest };
+    return { rows, rest, extras };
 }
 
 // Дрожащая линия «от руки»; детерминированная, чтобы не прыгала при перерисовке.
@@ -115,15 +121,16 @@ export function posterSvg({ year, login, days, chapters, undated = [], sel = -1,
     const months = MONTHS.map((m, i) => `<text x="${g.pos(`${year}-${String(i + 1).padStart(2, '0')}-01`).x}" y="${TOP - 10}" fill="#8a8c98">${m}</text>`).join('');
 
     // Раскладываем главы по дорожкам, чтобы пересекающиеся не налезали друг на друга.
-    const lanes = [];
+    const lanes = [];   // по дорожке — список занятых отрезков, чтобы мелкие главы заполняли свободные места
     const marks = chapters.map((c, i) => {
         const a = g.pos(c.from).x, b = g.pos(c.to).x + CELL;
-        const label = c.name.length * 12;
+        const fs = c.minor ? 17 : 21;
+        const label = c.name.length * (c.minor ? 10 : 12);
         const tx = Math.max(LEFT, Math.min((a + b) / 2 - label / 2, W - label - 8));
         const left = Math.min(a, tx), right = Math.max(b, tx + label);
-        let lane = lanes.findIndex(end => end + 14 < left);
+        let lane = lanes.findIndex(row => row.every(([l, r]) => r + 14 < left || right + 14 < l));
         if (lane < 0) lane = lanes.length;
-        lanes[lane] = right;
+        (lanes[lane] ||= []).push([left, right]);
         const y = gridEnd + 22 + lane * 54;
         let circle = '';
         if (i === sel) {
@@ -133,7 +140,7 @@ export function posterSvg({ year, login, days, chapters, undated = [], sel = -1,
         return `<g data-act="y-sel" data-v="${i}" style="cursor:pointer" opacity="${sel < 0 || sel === i ? 1 : 0.35}">
             <rect x="${left}" y="${y - 8}" width="${right - left}" height="46" fill="transparent"/>
             ${scribble([[a, y - 6], [a + 2, y + 2], [(a + b) / 2, y + 4], [b - 2, y + 1], [b, y - 7]], i + 1)}
-            <text x="${tx}" y="${y + 30}" fill="${RED}" font-size="21" font-family="'Segoe Print','Comic Sans MS',cursive">${esc(c.name)}</text></g>${circle}`;
+            <text x="${tx}" y="${y + 30}" fill="${RED}" font-size="${fs}" font-family="'Segoe Print','Comic Sans MS',cursive">${esc(c.name)}</text></g>${circle}`;
     }).join('');
 
     const laneEnd = gridEnd + 40 + Math.max(1, lanes.length) * 54;
@@ -164,7 +171,7 @@ export function createYear(store, rerender) {
     const preset = () => presetChapters(data()?.login, S.year, data()?.repos || {});
     const chapters = () => store.chapters(S.year) || preset()?.list || autoChapters(data()?.repos || {});
     const cover = () => coverage(data(), chapters(), preset());
-    const poster = extra => posterSvg({ year: S.year, login: data().login, days: data().days, chapters: chapters(), undated: cover().rest, ...extra });
+    const poster = extra => { const cov = cover(); return posterSvg({ year: S.year, login: data().login, days: data().days, chapters: [...chapters(), ...cov.extras], undated: cov.rest, ...extra }); };
     const change = list => { store.saveChapters(S.year, list); rerender(); };
     // Все годы с создания аккаунта (но не больше десяти), а не только последние три.
     const years = () => {
@@ -179,7 +186,7 @@ export function createYear(store, rerender) {
             <td><a class="rp-link" href="https://github.com/${esc(r.full)}" target="_blank" rel="noopener">${esc(r.full)}</a></td>
             <td>${r.total}</td>
             <td class="rp-sub">${r.from ? `${nice(r.from)} — ${nice(r.to)}` : 'даты не прочитаны'}</td>
-            <td>${r.inChapter ? '<span class="rp-tag">в главе</span>' : '<span class="rp-tag">ещё</span>'}</td>
+            <td>${r.inChapter ? '<span class="rp-tag">в главе</span>' : '<span class="rp-tag">скобка</span>'}</td>
             <td>${r.from && !r.inChapter ? `<button class="rp-pill" data-act="y-add" data-v="${esc(r.full)}">В главы</button>` : ''}</td></tr>`).join('');
         return `<div class="rp-scroll"><table class="rp-table"><thead><tr><th>Репозиторий</th><th>Коммитов</th><th>Период</th><th>Где</th><th></th></tr></thead>
             <tbody>${body || '<tr><td colspan="5" class="rp-empty">Коммитов за год нет</td></tr>'}</tbody></table></div>`;
