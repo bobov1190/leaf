@@ -150,8 +150,10 @@ export function posterSvg({ year, login, days, chapters, undated = [], sel = -1,
         }
         return `<g data-act="y-sel" data-v="${i}" style="cursor:pointer" opacity="${sel < 0 || sel === i ? 1 : 0.35}">
             <rect x="${left}" y="${y - 8}" width="${right - left}" height="46" fill="transparent"/>
-            ${scribble([[a, y - 6], [a + 2, y + 2], [(a + b) / 2, y + 4], [b - 2, y + 1], [b, y - 7]], i + 1, c.dump)}
-            <text x="${tx}" y="${y + 30}" fill="${RED}"${c.dump ? ' fill-opacity=".7"' : ''} font-size="${fs}" font-family="'Segoe Print','Comic Sans MS',cursive">${esc(c.name)}</text>${c.dump ? '<title>Заливка: даты — день загрузки в GitHub, а не период работы</title>' : ''}</g>${circle}`;
+            ${b - a < 30
+                ? `<circle cx="${(a + b) / 2}" cy="${y}" r="5" fill="${c.dump ? 'none' : RED}" stroke="${RED}" stroke-width="2"/>`
+                : scribble([[a, y - 6], [a + 2, y + 2], [(a + b) / 2, y + 4], [b - 2, y + 1], [b, y - 7]], i + 1, c.dump)}
+            <text x="${tx}" y="${y + 30}" fill="${RED}"${c.dump ? ' fill-opacity=".85"' : ''} font-size="${fs}" font-family="'Segoe Print','Comic Sans MS',cursive">${esc(c.name)}</text>${c.dump ? '<title>Заливка: даты — день загрузки в GitHub, а не период работы</title>' : ''}</g>${circle}`;
     }).join('');
 
     const laneEnd = gridEnd + 40 + Math.max(1, lanes.length) * 54;
@@ -230,7 +232,12 @@ export function createYear(store, rerender) {
         const list = chapters();
         const cov = cover();
         const picked = S.sel >= list.length ? cov.extras[S.sel - list.length] : null;
-        const bar = picked ? `<div class="rp-ch rp-pick"><b>${esc(picked.name)}</b>
+        const ch = S.sel >= 0 ? list[S.sel] : null;
+        const bar = ch ? `<div class="rp-ch rp-pick">
+            <input data-y="name" data-i="${S.sel}" value="${esc(ch.name)}" aria-label="Название">
+            <input type="date" data-y="start" data-i="${S.sel}" value="${ch.from}" aria-label="Начало">
+            <input type="date" data-y="end" data-i="${S.sel}" value="${ch.to}" aria-label="Конец">
+            <button class="rp-pill" data-act="y-del" data-v="${S.sel}">Убрать</button></div>` : picked ? `<div class="rp-ch rp-pick"><b>${esc(picked.name)}</b>
             <span class="rp-sub">${picked.manual ? 'период задан вручную' : picked.dump ? 'даты = заливка в GitHub, задай настоящий период' : 'период по коммитам, можно поправить'}</span>
             ${dateInputs(picked.full, picked.from, picked.to)}
             <button class="rp-pill" data-act="y-hide" data-v="${esc(picked.full)}">Убрать</button>
@@ -252,8 +259,9 @@ export function createYear(store, rerender) {
                 <button class="rp-pill" data-act="y-refresh">Пересканировать</button></div>
             ${warn}
             <div class="rp-poster">${poster({ sel: S.sel, anchor: S.anchor })}</div>
-            <p class="rp-sub">${S.anchor ? `Начало: ${nice(S.anchor)}. Теперь нажми на последний день главы.` : 'Нажми на два дня в календаре, чтобы добавить главу. Нажми на название, чтобы обвести период.'}</p>
-            ${bar}
+            ${S.anchor
+                ? `<div class="rp-hint on">Начало главы: ${nice(S.anchor)}. Нажми на последний день.<button class="rp-pill" data-act="y-cancel">Отмена</button></div>`
+                : bar || '<div class="rp-hint">Нажми на название, чтобы изменить или убрать. Два дня в календаре — новая глава. Кольцо или пунктир — только день заливки.</div>'}
             <div class="rp-grid">
                 <section class="rp-card rp-span2"><header class="rp-card-h">Главы года</header><div class="rp-card-b">${rows || '<div class="rp-note">Пока пусто.</div>'}</div></section>
                 <section class="rp-card rp-span2"><header class="rp-card-h"><span>Все репозитории года <b class="rp-count">${cov.rows.length}</b></span></header>
@@ -302,6 +310,7 @@ export function createYear(store, rerender) {
             S.sel = -1;
             change(chapters().filter((_, i) => i !== +v));
         },
+        'y-cancel': () => { S.anchor = null; rerender(); },
         'y-hide': full => { S.sel = -1; hide(full); rerender(); },
         'y-drop': full => {
             const short = full.split('/').pop().toLowerCase();
