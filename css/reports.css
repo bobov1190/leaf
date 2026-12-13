@@ -180,3 +180,12 @@
 .rp-ch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .rp-ch input { background: var(--bg2); color: var(--text); border: 1px solid var(--border-med); border-radius: var(--r-lg); padding: 6px 10px; font: inherit; color-scheme: dark; }
 .rp-ch input[data-y="name"] { flex: 1; min-width: 160px; }
+
+.rp-toolbar { flex-wrap: wrap; }
+.rp-scroll { max-height: 460px; overflow: auto; margin: -4px -6px; }
+.rp-scroll .rp-table th { position: sticky; top: 0; background: var(--surface); z-index: 1; cursor: default; }
+.rp-scroll .rp-table td { padding: 7px 14px; vertical-align: middle; }
+.rp-warn {
+  margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px; line-height: 1.5;
+  background: rgba(224,170,60,.1); border: 1px solid rgba(224,170,60,.35); color: var(--text);
+}

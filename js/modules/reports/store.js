@@ -79,27 +79,35 @@ export function createStore(host) {
     const pending = new Set();
     const chaptersKey = year => `leaf_year::${owner || 'me'}::${year}`;
 
-    async function loadYear(year) {
+    async function loadYear(year, force = false) {
         if (pending.has(year)) return;
         pending.add(year);
-        const cacheKey = `leaf_year_data::${owner || 'me'}::${year}`;
+        // v2: данные теперь по всем репозиториям (старый кэш v1 их неполный).
+        const cacheKey = `leaf_year_data2::${owner || 'me'}::${year}`;
+        if (force) st = { ...st, years: { ...st.years, [year]: undefined }, yearError: null };
         try {
             let data = null;
-            try { data = JSON.parse(ls.getItem(cacheKey)); } catch { /* битый кэш */ }
+            if (!force) { try { data = JSON.parse(ls.getItem(cacheKey)); } catch { /* битый кэш */ } }
             if (!data || host.now() - data.at > FRESH_MS) {
-                data = { ...await client.yearData(year), at: host.now() };
-                try { ls.setItem(cacheKey, JSON.stringify(data)); } catch { /* quota */ }
+                data = { ...await client.yearData(year, (done, total) => {
+                    st = { ...st, yearProgress: { year, done, total } };
+                    emit();
+                }), at: host.now() };
+                // Неполные данные (упёрлись в лимит) не кэшируем: следующий заход дочитает остальное.
+                if (!data.partial) { try { ls.setItem(cacheKey, JSON.stringify(data)); } catch { /* quota */ } }
             }
             st = { ...st, years: { ...st.years, [year]: data }, yearError: null };
         } catch (e) {
             st = { ...st, yearError: e.message };
         }
+        st = { ...st, yearProgress: null };
         pending.delete(year);
         emit();
     }
 
     return {
         load, scan, loadYear,
+        reloadYear: year => loadYear(year, true),
         clearYearError() { st = { ...st, yearError: null }; },
         chapters(year) { try { return JSON.parse(ls.getItem(chaptersKey(year))); } catch { return null; } },
         saveChapters(year, list) {

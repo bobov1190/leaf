@@ -21,7 +21,7 @@ export const PRESETS = {
     },
 };
 
-/** → { list: главы с датами, undated: названия без достоверных дат } или null. */
+/** → { list: главы с датами, undated: названия без достоверных дат, groups: какие репозитории входят в какую главу } или null. */
 export function presetChapters(login, year, repos) {
     const preset = PRESETS[login]?.[year];
     if (!preset) return null;
@@ -34,5 +34,5 @@ export function presetChapters(login, year, repos) {
         const from = p.from || days[0], to = p.to || days[days.length - 1];
         if (from) list.push({ name: p.name, from, to }); else undated.push(p.name);
     }
-    return { list: list.sort((a, b) => a.from.localeCompare(b.from)), undated };
+    return { list: list.sort((a, b) => a.from.localeCompare(b.from)), undated, groups: preset.map(p => ({ name: p.name, repos: p.repos })) };
 }

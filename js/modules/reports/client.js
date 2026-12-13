@@ -1,6 +1,7 @@
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // reports/client.js — GitHub REST access for the reports. Network only, no DOM.
-//   host: { fetch, getToken(), sleep(ms) }
+//   host: { fetch, getToken(), sleep(ms) }   (+ now() — optional, used to wait out rate limits)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { DAY, localDayKey } from './engine.js';
@@ -8,6 +9,8 @@ import { DAY, localDayKey } from './engine.js';
 const API = 'https://api.github.com';
 const MAX_PAGES = 10;
 const SCAN_CONCURRENCY = 4;
+const YEAR_CONCURRENCY = 4;
+const MAX_BRANCH_PAGES = 5;
 
 export function createClient(host) {
     const headers = () => {
@@ -25,6 +28,13 @@ export function createClient(host) {
                 : res.status === 403 ? 'Лимит запросов или нет доступа (403)'
                 : res.status === 404 ? 'Не найдено (404)' : `GitHub: ${res.status}`);
             e.status = res.status;
+            // Лимит (основной или вторичный) отличаем от «нет доступа»: после паузы запрос можно повторить.
+            const h = name => res.headers?.get?.(name);
+            if ((res.status === 403 || res.status === 429) && (h('x-ratelimit-remaining') === '0' || h('retry-after'))) {
+                const retry = +h('retry-after') * 1000, reset = +h('x-ratelimit-reset') * 1000;
+                e.rateLimited = true;
+                e.waitMs = retry || (reset ? reset - (host.now?.() ?? Date.now()) : 60000);
+            }
             throw e;
         }
         return { data: await res.json() };
@@ -100,56 +110,106 @@ export function createClient(host) {
         return deep;
     }
 
-    /** Календарь вкладов (GraphQL) + свои коммиты по каждому репозиторию и ветке (REST). */
-    async function yearData(year) {
+    /** Повторяет запрос после паузы, если GitHub попросил подождать (лимит запросов). */
+    async function retry(fn) {
+        for (let i = 0; ; i++) {
+            try { return await fn(); }
+            catch (e) {
+                if (!e.rateLimited || i >= 2) throw e;
+                await host.sleep(Math.min(Math.max(e.waitMs || 0, 2000), 90000));
+            }
+        }
+    }
+
+    async function pages(path, max = 30) {
+        const all = [];
+        for (let page = 1; page <= max; page++) {
+            const { data } = await retry(() => get(`${path}&per_page=100&page=${page}`));
+            all.push(...data);
+            if (data.length < 100) break;
+        }
+        return all;
+    }
+
+    /**
+     * Итоги года по ВСЕМ репозиториям.
+     * Календарь вкладов и список репозиториев с вкладами (GraphQL) + свои коммиты по каждой ветке каждого
+     * репозитория (REST). Репозитории берутся из объединения: всё, к чему есть доступ (владелец, коллаборатор,
+     * организации), и всё, где GitHub засчитал коммиты (чужие репозитории, форки). Ничего не отбрасывается:
+     * если репозиторий не удалось прочитать, он попадает в `failed`, а при лимите запросов отдаётся `partial`.
+     * → { login, days, repos: {full: {день: n}}, totals: {full: n}, failed: [], partial, scanned }
+     */
+    async function yearData(year, onProgress) {
         if (!host.getToken()) throw new Error('Для итогов года нужен токен GitHub');
         const since = `${year}-01-01T00:00:00Z`, until = `${year}-12-31T23:59:59Z`;
+        // Окно запроса шире года: коммит после rebase имеет другую дату коммитера. Год отбираем по дате автора.
+        const winFrom = `${year - 1}-12-25T00:00:00Z`, winTo = `${year + 1}-01-07T23:59:59Z`;
         const res = await host.fetch(API + '/graphql', {
             method: 'POST', headers: headers(),
             body: JSON.stringify({
                 query: `query($from:DateTime!,$to:DateTime!){viewer{login contributionsCollection(from:$from,to:$to){
-                    contributionCalendar{weeks{contributionDays{date contributionCount}}}}}}`,
+                    contributionCalendar{weeks{contributionDays{date contributionCount}}}
+                    commitContributionsByRepository(maxRepositories:100){repository{nameWithOwner} contributions{totalCount}}}}}`,
                 variables: { from: since, to: until },
             }),
         });
         const json = res.ok ? await res.json() : null;
         if (!json?.data) throw new Error(json?.errors?.[0]?.message || `GitHub: ${res.status}`);
-        const out = { login: json.data.viewer.login, days: {}, repos: {}, skipped: 0 };
-        for (const w of json.data.viewer.contributionsCollection.contributionCalendar.weeks)
+        const { login, contributionsCollection: col } = json.data.viewer;
+        const out = { v: 2, login, days: {}, repos: {}, totals: {}, failed: [], partial: false, scanned: 0 };
+        for (const w of col.contributionCalendar.weeks)
             for (const d of w.contributionDays) if (d.contributionCount && d.date.startsWith(`${year}-`)) out.days[d.date] = d.contributionCount;
+        for (const x of col.commitContributionsByRepository || []) out.totals[x.repository.nameWithOwner] = x.contributions.totalCount;
 
-        const pages = async (path, max = 30) => {
-            const all = [];
-            for (let page = 1; page <= max; page++) {
-                const { data } = await get(`${path}&per_page=100&page=${page}`);
-                all.push(...data);
-                if (data.length < 100) break;
-            }
-            return all;
-        };
-        const queue = (await pages('/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed', MAX_PAGES))
-            .filter(r => r.pushed_at >= since);
-        async function worker() {
-            for (let r = queue.shift(); r; r = queue.shift()) {
-                try {
-                    const seen = new Set(), days = {};
-                    for (const br of await pages(`/repos/${r.full_name}/branches?x=1`, 1)) {
-                        const list = await pages(`/repos/${r.full_name}/commits?author=${out.login}&since=${since}&until=${until}&sha=${encodeURIComponent(br.name)}`);
-                        for (const c of list) {
-                            const day = c.commit.author.date.slice(0, 10);
-                            if (seen.has(c.sha) || !day.startsWith(`${year}-`)) continue;
-                            seen.add(c.sha);
-                            days[day] = (days[day] || 0) + 1;
-                        }
-                    }
-                    if (seen.size) out.repos[r.full_name] = days;
-                } catch (e) {
-                    if (e.status === 403) { queue.length = 0; throw e; }
-                    out.skipped++; // пустой или недоступный репозиторий
+        // Коммиты, у которых e-mail автора не привязан к аккаунту, фильтр по логину не находит: ищем и по почте.
+        const emails = new Set();
+        try { for (const m of (await get('/user/emails')).data || []) if (m.email) emails.add(m.email); } catch { /* нет доступа к почте */ }
+
+        const listed = (await pages('/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed', MAX_PAGES))
+            .filter(r => r.pushed_at >= since).map(r => r.full_name);
+        const queue = [...new Set([...listed, ...Object.keys(out.totals)])];
+        const total = queue.length;
+        let done = 0;
+        onProgress?.(0, total);
+
+        const commitsPath = (full, author, sha) =>
+            `/repos/${full}/commits?author=${encodeURIComponent(author)}&since=${winFrom}&until=${winTo}${sha ? `&sha=${encodeURIComponent(sha)}` : ''}`;
+
+        async function scanRepo(full) {
+            const seen = new Set(), days = {};
+            const branches = await pages(`/repos/${full}/branches?x=1`, MAX_BRANCH_PAGES);
+            const jobs = [
+                ...(branches.length ? branches.map(b => commitsPath(full, login, b.name)) : [commitsPath(full, login)]),
+                ...[...emails].map(a => commitsPath(full, a)),
+            ];
+            for (const path of jobs) {
+                for (const c of await pages(path)) {
+                    const day = c.commit?.author?.date?.slice(0, 10);
+                    if (!day || seen.has(c.sha) || !day.startsWith(`${year}-`)) continue;
+                    seen.add(c.sha);
+                    days[day] = (days[day] || 0) + 1;
                 }
             }
+            if (seen.size) out.repos[full] = days;
         }
-        await Promise.all(Array.from({ length: 6 }, worker));
+
+        async function worker() {
+            for (let full = queue.shift(); full; full = queue.shift()) {
+                try {
+                    await scanRepo(full);
+                } catch (e) {
+                    if (e.rateLimited) {            // лимит не снимается — отдаём то, что успели, и честно говорим об этом
+                        out.partial = true;
+                        out.failed.push(full, ...queue.splice(0));
+                        break;
+                    }
+                    if (e.status !== 409) out.failed.push(full);   // 409 — пустой репозиторий, это не ошибка
+                }
+                onProgress?.(++done, total, full);
+            }
+        }
+        await Promise.all(Array.from({ length: Math.min(YEAR_CONCURRENCY, total) }, worker));
+        out.scanned = total - out.failed.length;
         return out;
     }
 

@@ -8,6 +8,8 @@ const DAY = 864e5;
 const STEP = 17, CELL = 13, LEFT = 40, TOP = 112, W = 960;
 const COLORS = ['#22262d', '#0e4429', '#006d32', '#26a641', '#39d353'];
 const RED = '#ff4d4d';
+const MAX_AUTO = 14;        // столько проектов обводится на плакате автоматически, остальные идут строкой «ещё»
+const REST_LINE = 74;       // символов в строке «ещё в этом году»
 const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
 const ms = key => Date.parse(key + 'T00:00:00Z');
@@ -41,16 +43,50 @@ export function yearStats(days, keys) {
     return s;
 }
 
-/** Главы по умолчанию: самые активные проекты, края (5% коммитов) отрезаны от случайных правок. */
+/**
+ * Главы по умолчанию: самые активные проекты, края (5% коммитов) отрезаны от случайных правок.
+ * На плакат попадают крупные проекты; все остальные репозитории не пропадают, а идут строкой «ещё в этом году»
+ * и в таблице «Все репозитории года» (см. coverage).
+ */
 export function autoChapters(repos) {
     return Object.entries(repos).map(([name, days]) => {
         const list = Object.entries(days).sort();
         const total = list.reduce((a, d) => a + d[1], 0);
         const at = share => { let sum = 0; return (list.find(d => (sum += d[1]) >= total * share) || list[0])[0]; };
         return { name: name.split('/').pop(), from: at(0.05), to: at(0.95), total };
-    }).filter(c => ms(c.to) - ms(c.from) >= 2 * DAY).sort((a, b) => b.total - a.total).slice(0, 8)
+    }).filter(c => ms(c.to) - ms(c.from) >= 2 * DAY).sort((a, b) => b.total - a.total).slice(0, MAX_AUTO)
         .sort((a, b) => a.from.localeCompare(b.from))
         .map(({ name, from, to }) => ({ name, from, to }));
+}
+
+/**
+ * Что вообще было в году: каждый репозиторий с коммитами (из сканирования веток и из учёта GitHub),
+ * в какую главу он вошёл, и список имён для строки «ещё в этом году» — всё, что не вошло ни в одну главу.
+ */
+export function coverage(data, chapters, pre) {
+    const lc = s => String(s).toLowerCase();
+    const named = new Set(chapters.map(c => lc(c.name)));
+    const present = new Set([...named, ...(pre?.undated || []).map(lc)]);
+    const claimed = new Set();
+    for (const g of pre?.groups || []) if (present.has(lc(g.name))) g.repos.forEach(r => claimed.add(lc(r)));
+
+    const repos = data?.repos || {}, totals = data?.totals || {};
+    const rows = [...new Set([...Object.keys(repos), ...Object.keys(totals)])].map(full => {
+        const short = full.split('/').pop();
+        const days = Object.keys(repos[full] || {}).sort();
+        const scanned = days.reduce((a, d) => a + repos[full][d], 0);
+        return {
+            full, short, days, from: days[0] || null, to: days[days.length - 1] || null,
+            total: scanned || totals[full] || 0,
+            inChapter: named.has(lc(short)) || claimed.has(lc(short)),
+        };
+    }).sort((a, b) => b.total - a.total || a.full.localeCompare(b.full));
+
+    const rest = [...new Set([
+        ...(pre?.undated || []).filter(n => !named.has(lc(n))),
+        ...rows.filter(r => !r.inChapter).map(r => r.short),
+    ])];
+    return { rows, rest };
 }
 
 // Дрожащая линия «от руки»; детерминированная, чтобы не прыгала при перерисовке.
@@ -101,8 +137,19 @@ export function posterSvg({ year, login, days, chapters, undated = [], sel = -1,
     }).join('');
 
     const laneEnd = gridEnd + 40 + Math.max(1, lanes.length) * 54;
-    const rest = undated.length ? `<text x="${LEFT}" y="${laneEnd}" font-size="19" fill="${RED}" font-family="'Segoe Print','Comic Sans MS',cursive">ещё в этом году: ${esc(undated.join(', '))}</text>` : '';
-    const height = laneEnd + (rest ? 24 : 0);
+    // Остальные репозитории года: переносим по словам, чтобы поместились все, сколько бы их ни было.
+    const restLines = [];
+    if (undated.length) {
+        let line = 'ещё в этом году: ';
+        undated.forEach((name, i) => {
+            const piece = name + (i < undated.length - 1 ? ', ' : '');
+            if (line.length + piece.length > REST_LINE && line.trim() && !line.endsWith(': ')) { restLines.push(line.trimEnd()); line = ''; }
+            line += piece;
+        });
+        restLines.push(line.trimEnd());
+    }
+    const rest = restLines.map((t, i) => `<text x="${LEFT}" y="${laneEnd + i * 27}" font-size="19" fill="${RED}" font-family="'Segoe Print','Comic Sans MS',cursive">${esc(t)}</text>`).join('');
+    const height = laneEnd + (restLines.length ? (restLines.length - 1) * 27 + 24 : 0);
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" font-family="'Segoe UI',system-ui,sans-serif" font-size="12">
         <rect width="${W}" height="${height}" rx="14" fill="#0d1117"/>
         <text x="${LEFT}" y="50" font-size="32" font-weight="700" fill="#f0f2f5">${s.total.toLocaleString('ru-RU')} вкладов за ${year}</text>
@@ -116,33 +163,61 @@ export function createYear(store, rerender) {
     const data = () => store.state.years?.[S.year];
     const preset = () => presetChapters(data()?.login, S.year, data()?.repos || {});
     const chapters = () => store.chapters(S.year) || preset()?.list || autoChapters(data()?.repos || {});
-    const poster = extra => posterSvg({ year: S.year, login: data().login, days: data().days, chapters: chapters(), undated: preset()?.undated, ...extra });
+    const cover = () => coverage(data(), chapters(), preset());
+    const poster = extra => posterSvg({ year: S.year, login: data().login, days: data().days, chapters: chapters(), undated: cover().rest, ...extra });
     const change = list => { store.saveChapters(S.year, list); rerender(); };
+    // Все годы с создания аккаунта (но не больше десяти), а не только последние три.
+    const years = () => {
+        const now = new Date(store.now()).getFullYear();
+        const born = new Date(store.state.profile?.created_at || 0).getFullYear();
+        const first = Math.max(born || now - 2, now - 9);
+        return Array.from({ length: now - Math.min(first, now - 2) + 1 }, (_, i) => now - i);
+    };
+
+    function repoTable(rows) {
+        const body = rows.map(r => `<tr>
+            <td><a class="rp-link" href="https://github.com/${esc(r.full)}" target="_blank" rel="noopener">${esc(r.full)}</a></td>
+            <td>${r.total}</td>
+            <td class="rp-sub">${r.from ? `${nice(r.from)} — ${nice(r.to)}` : 'даты не прочитаны'}</td>
+            <td>${r.inChapter ? '<span class="rp-tag">в главе</span>' : '<span class="rp-tag">ещё</span>'}</td>
+            <td>${r.from && !r.inChapter ? `<button class="rp-pill" data-act="y-add" data-v="${esc(r.full)}">В главы</button>` : ''}</td></tr>`).join('');
+        return `<div class="rp-scroll"><table class="rp-table"><thead><tr><th>Репозиторий</th><th>Коммитов</th><th>Период</th><th>Где</th><th></th></tr></thead>
+            <tbody>${body || '<tr><td colspan="5" class="rp-empty">Коммитов за год нет</td></tr>'}</tbody></table></div>`;
+    }
 
     function html() {
         const d = data();
         if (!d) {
             if (!store.state.yearError) store.loadYear(S.year);
+            const p = store.state.yearProgress;
             return store.state.yearError
                 ? `<div class="rp-state">${esc(store.state.yearError)}<button class="rp-pill on" data-act="y-retry">Повторить</button></div>`
-                : '<div class="rp-state"><div class="spinner"></div>Читаю коммиты по всем репозиториям, это около минуты…</div>';
+                : `<div class="rp-state"><div class="spinner"></div>Читаю коммиты по всем репозиториям и веткам${p && p.year === S.year && p.total ? `: ${p.done} из ${p.total}` : ', это около минуты'}…</div>`;
         }
         const list = chapters();
+        const cov = cover();
         const s = yearStats(d.days, geometry(S.year).days);
         const mmax = Math.max(1, ...s.months);
-        const now = new Date(store.now()).getFullYear();
         const rows = list.map((c, i) => `<div class="rp-ch"><input data-y="name" data-i="${i}" value="${esc(c.name)}" aria-label="Название">
             <input type="date" data-y="start" data-i="${i}" value="${c.from}" aria-label="Начало">
             <input type="date" data-y="end" data-i="${i}" value="${c.to}" aria-label="Конец">
             <button class="rp-pill" data-act="y-del" data-v="${i}">Удалить</button></div>`).join('');
+        const failed = d.failed || [];
+        const warn = d.partial || failed.length
+            ? `<div class="rp-warn">${d.partial ? 'GitHub ограничил частоту запросов — прочитана только часть репозиториев. ' : ''}Не прочитано: <b>${failed.length}</b>${failed.length ? ` (${esc(failed.slice(0, 12).map(f => f.split('/').pop()).join(', '))}${failed.length > 12 ? '…' : ''})` : ''}. Подожди минуту-две и нажми «Пересканировать».</div>`
+            : '';
 
-        return `<div class="rp-toolbar">${[now, now - 1, now - 2].map(y => `<button class="rp-pill ${y === S.year ? 'on' : ''}" data-act="y-year" data-v="${y}">${y}</button>`).join('')}
+        return `<div class="rp-toolbar">${years().map(y => `<button class="rp-pill ${y === S.year ? 'on' : ''}" data-act="y-year" data-v="${y}">${y}</button>`).join('')}
                 <button class="rp-pill" data-act="y-png">Скачать PNG</button>
-                <button class="rp-pill" data-act="y-auto">Собрать главы заново</button></div>
+                <button class="rp-pill" data-act="y-auto">Собрать главы заново</button>
+                <button class="rp-pill" data-act="y-refresh">Пересканировать</button></div>
+            ${warn}
             <div class="rp-poster">${poster({ sel: S.sel, anchor: S.anchor })}</div>
             <p class="rp-sub">${S.anchor ? `Начало: ${nice(S.anchor)}. Теперь нажми на последний день главы.` : 'Нажми на два дня в календаре, чтобы добавить главу. Нажми на название, чтобы обвести период.'}</p>
             <div class="rp-grid">
                 <section class="rp-card rp-span2"><header class="rp-card-h">Главы года</header><div class="rp-card-b">${rows || '<div class="rp-note">Пока пусто.</div>'}</div></section>
+                <section class="rp-card rp-span2"><header class="rp-card-h"><span>Все репозитории года <b class="rp-count">${cov.rows.length}</b></span></header>
+                    <div class="rp-card-b">${repoTable(cov.rows)}</div></section>
                 <section class="rp-card"><header class="rp-card-h">По месяцам</header><div class="rp-card-b"><div class="rp-bars">${s.months.map((v, i) => `<i style="height:${Math.max(2, v / mmax * 100)}%" title="${MONTHS[i]}: ${v}"></i>`).join('')}</div></div></section>
                 <section class="rp-card"><header class="rp-card-h">Рекорды</header><div class="rp-card-b">
                     <p>Самый мощный день: <b>${s.best ? `${nice(s.best.k)}, ${s.best.v}` : 'нет'}</b></p>
@@ -180,6 +255,14 @@ export function createYear(store, rerender) {
         },
         'y-del': v => { S.sel = -1; change(chapters().filter((_, i) => i !== +v)); },
         'y-auto': () => { S.sel = -1; change(null); },
+        'y-refresh': () => { S.sel = -1; S.anchor = null; store.reloadYear(S.year); rerender(); },
+        'y-add': full => {
+            const days = Object.keys(data()?.repos?.[full] || {}).sort();
+            if (!days.length) return;
+            const list = [...chapters(), { name: full.split('/').pop(), from: days[0], to: days[days.length - 1] }];
+            S.sel = list.length - 1;
+            change(list);
+        },
         'y-png': png,
     };
 

@@ -1,13 +1,13 @@
-// ══════════════════════════════════════════════════════════════════
-// SW.JS — Service Worker: cache-first for assets, network-first for HTML
+﻿// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// SW.JS â€” Service Worker: cache-first for assets, network-first for HTML
 // Version bump the CACHE_NAME string to force a cache refresh.
-// ══════════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
-// ── Dev mode: set to true locally to disable caching ────────────
+// â”€â”€ Dev mode: set to true locally to disable caching â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // On prod this is always false (SW caches everything for speed/offline)
 const DEV_MODE = false;
 
-const CACHE_NAME = 'leaf-v23';
+const CACHE_NAME = 'leaf-v24';
 
 // Local app files to pre-cache on install
 const PRECACHE = [
@@ -99,7 +99,7 @@ const PRECACHE = [
     '/js/quick-access.js'
 ];
 
-// ── Install: pre-cache app shell ──────────────────────────────────
+// â”€â”€ Install: pre-cache app shell â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 self.addEventListener('install', event => {
     self.skipWaiting(); // activate immediately
     if (DEV_MODE) return; // skip precache in dev
@@ -108,7 +108,7 @@ self.addEventListener('install', event => {
     );
 });
 
-// ── Activate: delete old caches ───────────────────────────────────
+// â”€â”€ Activate: delete old caches â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 self.addEventListener('activate', event => {
     event.waitUntil(
         caches.keys()
@@ -119,7 +119,7 @@ self.addEventListener('activate', event => {
     );
 });
 
-// ── Fetch: cache strategy ─────────────────────────────────────────
+// â”€â”€ Fetch: cache strategy â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 self.addEventListener('fetch', event => {
     // DEV MODE: always fetch from network, never serve from cache
     if (DEV_MODE) {
@@ -142,7 +142,7 @@ self.addEventListener('fetch', event => {
         return; // let browser handle normally
     }
 
-    // HTML navigation — network-first (always get latest app shell)
+    // HTML navigation â€” network-first (always get latest app shell)
     if (req.mode === 'navigate' || req.headers.get('Accept')?.includes('text/html')) {
         event.respondWith(
             fetch(req)
@@ -156,7 +156,7 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    // Everything else — cache-first, fill from network on miss
+    // Everything else â€” cache-first, fill from network on miss
     event.respondWith(
         caches.match(req).then(cached => {
             if (cached) return cached;
