@@ -5,6 +5,7 @@
 
 import { normalizeRepo, makeDemo } from './engine.js';
 import { createClient } from './client.js';
+import { PRESETS } from './presets.js';
 
 const CACHE_PREFIX = 'leaf_reports_cache::';
 const FRESH_MS = 6 * 3600 * 1000;
@@ -86,7 +87,7 @@ export function createStore(host) {
         if (pending.has(year)) return;
         pending.add(year);
         // v2: данные теперь по всем репозиториям (старый кэш v1 их неполный).
-        const cacheKey = `leaf_year_data2::${owner || 'me'}::${year}`;
+        const cacheKey = `leaf_year_data3::${owner || 'me'}::${year}`;
         if (force) st = { ...st, years: { ...st.years, [year]: undefined }, yearError: null };
         try {
             let data = null;
@@ -95,7 +96,7 @@ export function createStore(host) {
                 data = { ...await client.yearData(year, (done, total) => {
                     st = { ...st, yearProgress: { year, done, total } };
                     emit();
-                }), at: host.now() };
+                }, (PRESETS[owner || st.profile?.login]?.[year] || []).flatMap(p => p.repos)), at: host.now() };
                 // Неполные данные (упёрлись в лимит) не кэшируем: следующий заход дочитает остальное.
                 if (!data.partial) { try { ls.setItem(cacheKey, JSON.stringify(data)); } catch { /* quota */ } }
             }
@@ -111,6 +112,24 @@ export function createStore(host) {
     return {
         load, scan, loadYear,
         reloadYear: year => loadYear(year, true),
+        hidden(year) { try { return JSON.parse(ls.getItem(`leaf_year_hidden::${owner || 'me'}::${year}`)) || []; } catch { return []; } },
+        saveHidden(year, list) {
+            try { ls.setItem(`leaf_year_hidden::${owner || 'me'}::${year}`, JSON.stringify(list)); }
+            catch { host.toast('Не удалось сохранить', 'error'); }
+        },
+        async loadRepo(year, full) {
+            const data = st.years?.[year];
+            if (!data) return;
+            host.toast(`Читаю ${full}…`, 'success');
+            try {
+                const days = await client.repoDays(year, full, data.login, await client.myEmails());
+                if (!Object.keys(days).length) return;
+                const next = { ...data, repos: { ...data.repos, [full]: days } };
+                st = { ...st, years: { ...st.years, [year]: next } };
+                try { ls.setItem(`leaf_year_data3::${owner || 'me'}::${year}`, JSON.stringify(next)); } catch { /* quota */ }
+                emit();
+            } catch (e) { host.toast(`${full}: ${e.message}`, 'error'); }
+        },
         overrides: readOverrides,
         saveOverride(year, full, value) {
             const all = readOverrides(year);

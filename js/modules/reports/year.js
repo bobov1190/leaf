@@ -8,7 +8,7 @@ const DAY = 864e5;
 const STEP = 17, CELL = 13, LEFT = 40, TOP = 112, W = 960;
 const COLORS = ['#22262d', '#0e4429', '#006d32', '#26a641', '#39d353'];
 const RED = '#ff4d4d';
-const MAX_AUTO = 14;        // столько проектов обводится на плакате автоматически, остальные идут строкой «ещё»
+const MAX_AUTO = 10;        // столько проектов обводится на плакате автоматически, остальные идут строкой «ещё»
 const REST_LINE = 74;       // символов в строке «ещё в этом году»
 const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
@@ -63,7 +63,7 @@ export function autoChapters(repos) {
  * Что вообще было в году: каждый репозиторий с коммитами (из сканирования веток и из учёта GitHub),
  * в какую главу он вошёл, и список имён для строки «ещё в этом году» — всё, что не вошло ни в одну главу.
  */
-export function coverage(data, chapters, pre, overrides = {}) {
+export function coverage(data, chapters, pre, overrides = {}, hidden = []) {
     const lc = s => String(s).toLowerCase();
     const named = new Set(chapters.map(c => lc(c.name)));
     const present = new Set([...named, ...(pre?.undated || []).map(lc)]);
@@ -85,6 +85,7 @@ export function coverage(data, chapters, pre, overrides = {}) {
         return {
             full, short, days, from: days[0] || null, to: days[days.length - 1] || null,
             eFrom: eFrom && eTo ? eFrom : null, eTo: eFrom && eTo ? eTo : null,
+            hidden: hidden.includes(full),
             manual, dump: !manual && days.length > 0 && days.length <= 2,
             total: scanned || totals[full] || 0,
             inChapter: named.has(lc(short)) || claimed.has(lc(short)),
@@ -92,12 +93,11 @@ export function coverage(data, chapters, pre, overrides = {}) {
     }).sort((a, b) => b.total - a.total || a.full.localeCompare(b.full));
 
     // У каждого репозитория вне глав — своя скобка с периодом на плакате; текстом остаются только те, у кого нет дат.
-    const extras = rows.filter(r => !r.inChapter && r.eFrom)
+    const extras = rows.filter(r => !r.inChapter && !r.hidden && r.eFrom)
         .map(r => ({ name: r.short, full: r.full, from: r.eFrom, to: r.eTo, minor: true, dump: r.dump, manual: r.manual }))
         .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
     const rest = [...new Set([
         ...(pre?.undated || []).filter(n => !named.has(lc(n))),
-        ...rows.filter(r => !r.inChapter && !r.eFrom).map(r => r.short),
     ])];
     return { rows, rest, extras };
 }
@@ -177,7 +177,9 @@ export function createYear(store, rerender) {
     const data = () => store.state.years?.[S.year];
     const preset = () => presetChapters(data()?.login, S.year, data()?.repos || {});
     const chapters = () => store.chapters(S.year) || preset()?.list || autoChapters(data()?.repos || {});
-    const cover = () => coverage(data(), chapters(), preset(), store.overrides(S.year));
+    const cover = () => coverage(data(), chapters(), preset(), store.overrides(S.year), store.hidden(S.year));
+    const hide = full => store.saveHidden(S.year, [...new Set([...store.hidden(S.year), full])]);
+    const unhide = full => store.saveHidden(S.year, store.hidden(S.year).filter(f => f !== full));
     const poster = extra => { const cov = cover(); return posterSvg({ year: S.year, login: data().login, days: data().days, chapters: [...chapters(), ...cov.extras], undated: cov.rest, ...extra }); };
     const change = list => { store.saveChapters(S.year, list); rerender(); };
     // Все годы с создания аккаунта (но не больше десяти), а не только последние три.
@@ -193,14 +195,17 @@ export function createYear(store, rerender) {
 
     function repoTable(rows) {
         const body = rows.map(r => {
-            const tag = r.inChapter ? 'в главе' : r.manual ? 'вручную' : r.dump ? 'заливка' : 'скобка';
+            const tag = r.inChapter ? 'в главе' : r.hidden ? 'убран' : !r.eFrom ? 'не изучен' : r.manual ? 'вручную' : r.dump ? 'заливка' : 'скобка';
             const period = r.inChapter
                 ? `<span class="rp-sub">${r.from ? `${nice(r.from)} — ${nice(r.to)}` : 'даты не прочитаны'}</span>`
                 : dateInputs(r.full, r.eFrom, r.eTo);
-            const acts = r.inChapter ? '' : `${r.eFrom ? `<button class="rp-pill" data-act="y-add" data-v="${esc(r.full)}">В главы</button>` : ''}${r.manual ? `<button class="rp-pill" data-act="y-ovx" data-v="${esc(r.full)}" title="Вернуть период по коммитам">Сброс</button>` : ''}`;
+            const own = chapters().some(c => c.name.toLowerCase() === r.short.toLowerCase());
+            const acts = r.inChapter
+                ? (own ? `<button class="rp-pill" data-act="y-drop" data-v="${esc(r.full)}">Убрать</button>` : '')
+                : `<button class="rp-pill" data-act="y-add" data-v="${esc(r.full)}">В главы</button>${r.eFrom && !r.hidden ? `<button class="rp-pill" data-act="y-hide" data-v="${esc(r.full)}">Убрать</button>` : ''}${r.manual ? `<button class="rp-pill" data-act="y-ovx" data-v="${esc(r.full)}" title="Вернуть период по коммитам">Сброс</button>` : ''}`;
             return `<tr>
                 <td><a class="rp-link" href="https://github.com/${esc(r.full)}" target="_blank" rel="noopener">${esc(r.full)}</a></td>
-                <td>${r.total}</td>
+                <td>${r.total || '—'}</td>
                 <td>${period}</td>
                 <td><span class="rp-tag"${r.dump ? ' title="Все коммиты за 1–2 дня: это день загрузки, а не период работы — задай настоящий"' : ''}>${tag}</span></td>
                 <td>${acts}</td></tr>`;
@@ -216,7 +221,7 @@ export function createYear(store, rerender) {
             const p = store.state.yearProgress;
             return store.state.yearError
                 ? `<div class="rp-state">${esc(store.state.yearError)}<button class="rp-pill on" data-act="y-retry">Повторить</button></div>`
-                : `<div class="rp-state"><div class="spinner"></div>Читаю коммиты по всем репозиториям и веткам${p && p.year === S.year && p.total ? `: ${p.done} из ${p.total}` : ', это около минуты'}…</div>`;
+                : `<div class="rp-state"><div class="spinner"></div>${p && p.year === S.year && p.total ? `Читаю крупнейшие проекты: ${p.done} из ${p.total}` : 'Получаю список репозиториев'}…</div>`;
         }
         const list = chapters();
         const cov = cover();
@@ -224,6 +229,7 @@ export function createYear(store, rerender) {
         const bar = picked ? `<div class="rp-ch rp-pick"><b>${esc(picked.name)}</b>
             <span class="rp-sub">${picked.manual ? 'период задан вручную' : picked.dump ? 'даты = заливка в GitHub, задай настоящий период' : 'период по коммитам, можно поправить'}</span>
             ${dateInputs(picked.full, picked.from, picked.to)}
+            <button class="rp-pill" data-act="y-hide" data-v="${esc(picked.full)}">Убрать</button>
             ${picked.manual ? `<button class="rp-pill" data-act="y-ovx" data-v="${esc(picked.full)}">Сброс</button>` : ''}</div>` : '';
         const s = yearStats(d.days, geometry(S.year).days);
         const mmax = Math.max(1, ...s.months);
@@ -283,12 +289,30 @@ export function createYear(store, rerender) {
             S.sel = list.length - 1;
             change(list);
         },
-        'y-del': v => { S.sel = -1; change(chapters().filter((_, i) => i !== +v)); },
-        'y-auto': () => { S.sel = -1; change(null); },
+        'y-del': v => {
+            const gone = chapters()[+v];
+            if (!gone) return;
+            const lc = s => s.toLowerCase();
+            const names = new Set([gone.name, ...(preset()?.groups.find(g => g.name === gone.name)?.repos || [])].map(lc));
+            cover().rows.filter(r => names.has(lc(r.short))).forEach(r => hide(r.full));
+            S.sel = -1;
+            change(chapters().filter((_, i) => i !== +v));
+        },
+        'y-hide': full => { S.sel = -1; hide(full); rerender(); },
+        'y-drop': full => {
+            const short = full.split('/').pop().toLowerCase();
+            S.sel = -1;
+            hide(full);
+            change(chapters().filter(c => c.name.toLowerCase() !== short));
+        },
+        'y-auto': () => { S.sel = -1; store.saveHidden(S.year, []); change(null); },
         'y-refresh': () => { S.sel = -1; S.anchor = null; store.reloadYear(S.year); rerender(); },
-        'y-add': full => {
-            const r = cover().rows.find(x => x.full === full);
-            if (!r?.eFrom) return;
+        'y-add': async full => {
+            const year = S.year;
+            let r = cover().rows.find(x => x.full === full);
+            if (r && !r.eFrom) { await store.loadRepo(year, full); if (S.year !== year) return; r = cover().rows.find(x => x.full === full); }
+            if (!r?.eFrom) return store.toast('Коммитов за год не нашлось — впиши даты вручную', 'error');
+            unhide(full);
             const list = [...chapters(), { name: full.split('/').pop(), from: r.eFrom, to: r.eTo }];
             S.sel = list.length - 1;
             change(list);
