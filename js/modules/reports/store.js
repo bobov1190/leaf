@@ -5,7 +5,6 @@
 
 import { normalizeRepo, makeDemo } from './engine.js';
 import { createClient } from './client.js';
-import { PRESETS } from './presets.js';
 
 const CACHE_PREFIX = 'leaf_reports_cache::';
 const FRESH_MS = 6 * 3600 * 1000;
@@ -87,7 +86,7 @@ export function createStore(host) {
         if (pending.has(year)) return;
         pending.add(year);
         // v2: данные теперь по всем репозиториям (старый кэш v1 их неполный).
-        const cacheKey = `leaf_year_data4::${owner || 'me'}::${year}`;
+        const cacheKey = `leaf_year_data5::${owner || 'me'}::${year}`;
         if (force) st = { ...st, years: { ...st.years, [year]: undefined }, yearError: null };
         try {
             let data = null;
@@ -96,7 +95,7 @@ export function createStore(host) {
                 data = { ...await client.yearData(year, (done, total) => {
                     st = { ...st, yearProgress: { year, done, total } };
                     emit();
-                }, (PRESETS[owner || st.profile?.login]?.[year] || []).flatMap(p => p.repos)), at: host.now() };
+                }), at: host.now() };
                 // Неполные данные (упёрлись в лимит) не кэшируем: следующий заход дочитает остальное.
                 if (!data.partial) { try { ls.setItem(cacheKey, JSON.stringify(data)); } catch { /* quota */ } }
             }
@@ -126,7 +125,7 @@ export function createStore(host) {
                 if (!Object.keys(days).length) return;
                 const next = { ...data, repos: { ...data.repos, [full]: days } };
                 st = { ...st, years: { ...st.years, [year]: next } };
-                try { ls.setItem(`leaf_year_data4::${owner || 'me'}::${year}`, JSON.stringify(next)); } catch { /* quota */ }
+                try { ls.setItem(`leaf_year_data5::${owner || 'me'}::${year}`, JSON.stringify(next)); } catch { /* quota */ }
                 emit();
             } catch (e) { host.toast(`${full}: ${e.message}`, 'error'); }
         },

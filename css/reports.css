@@ -193,3 +193,9 @@
   margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px; line-height: 1.5;
   background: rgba(224,170,60,.1); border: 1px solid rgba(224,170,60,.35); color: var(--text);
 }
+
+.rp-anim .ink { stroke-dasharray: 1; animation: rpDraw .9s var(--rp-smooth) both; }
+@keyframes rpDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .rp-anim .ink { animation: none; } }
+.rp-pick { display: block; }
+.rp-pick-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 8px; }

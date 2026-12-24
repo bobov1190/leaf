@@ -11,7 +11,6 @@ const MAX_PAGES = 10;
 const SCAN_CONCURRENCY = 4;
 const YEAR_CONCURRENCY = 4;
 const MAX_BRANCHES = 100;
-const TOP_REPOS = 10;          // столько крупнейших репозиториев изучается сразу, остальные — по кнопке
 const TIMEOUT = 20000;
 
 export function createClient(host) {
@@ -123,12 +122,13 @@ export function createClient(host) {
         }
     }
 
-    async function pages(path, max = 30) {
+    async function pages(path, max = 30, onCut) {
         const all = [];
         for (let page = 1; page <= max; page++) {
             const { data } = await retry(() => get(`${path}&per_page=100&page=${page}`));
             all.push(...data);
             if (data.length < 100) break;
+            if (page === max) onCut?.();
         }
         return all;
     }
@@ -138,15 +138,16 @@ export function createClient(host) {
     }
 
     /** Свои коммиты одного репозитория за год по веткам → { день: n }. */
-    async function repoDays(year, full, login, emails) {
+    async function repoDays(year, full, login, emails, onCut) {
         // Окно запроса шире года: коммит после rebase имеет другую дату коммитера. Год отбираем по дате автора.
         const winFrom = `${year - 1}-12-25T00:00:00Z`, winTo = `${year + 1}-01-07T23:59:59Z`;
         const path = (author, sha) => `/repos/${full}/commits?author=${encodeURIComponent(author)}&since=${winFrom}&until=${winTo}${sha ? `&sha=${encodeURIComponent(sha)}` : ''}`;
         const seen = new Set(), days = {};
-        const branches = (await pages(`/repos/${full}/branches?x=1`, 1)).slice(0, MAX_BRANCHES);
-        const jobs = [path(login), ...branches.map(b => path(login, b.name)), ...emails.map(a => path(a))];
+        const branches = (await pages(`/repos/${full}/branches?x=1`, 1, onCut)).slice(0, MAX_BRANCHES);
+        const heads = [...new Map(branches.map(b => [b.commit?.sha || b.name, b.name])).values()];
+        const jobs = [path(login), ...heads.map(name => path(login, name)), ...emails.map(a => path(a))];
         for (const job of jobs) {
-            for (const c of await pages(job, 10)) {
+            for (const c of await pages(job, 10, onCut)) {
                 const at = c.commit?.author?.date;
                 const day = at ? localDayKey(new Date(at)) : null;   // день по местному времени, не по UTC
                 if (!day || seen.has(c.sha) || !day.startsWith(`${year}-`)) continue;
@@ -157,12 +158,8 @@ export function createClient(host) {
         return days;
     }
 
-    /**
-     * Итоги года: календарь и список репозиториев сразу, коммиты по веткам — только у TOP_REPOS крупнейших
-     * (плюс репозитории из `extra`). Остальные видны в таблице и читаются по кнопке (repoDays).
-     * → { login, days, repos: {full: {день: n}}, totals: {full: n}, failed: [], partial, scanned }
-     */
-    async function yearData(year, onProgress, extra = []) {
+    /** → { login, days, repos: {full: {день: n}}, totals: {full: n}, failed: [], truncated: [], partial, scanned } */
+    async function yearData(year, onProgress) {
         if (!host.getToken()) throw new Error('Для итогов года нужен токен GitHub');
         const since = `${year}-01-01T00:00:00Z`, until = `${year}-12-31T23:59:59Z`;
         const res = await host.fetch(API + '/graphql', {
@@ -177,7 +174,7 @@ export function createClient(host) {
         const json = res.ok ? await res.json() : null;
         if (!json?.data) throw new Error(json?.errors?.[0]?.message || `GitHub: ${res.status}`);
         const { login, contributionsCollection: col } = json.data.viewer;
-        const out = { v: 3, login, days: {}, repos: {}, totals: {}, failed: [], partial: false, scanned: 0 };
+        const out = { v: 3, login, days: {}, repos: {}, totals: {}, failed: [], truncated: [], partial: false, scanned: 0 };
         for (const w of col.contributionCalendar.weeks)
             for (const d of w.contributionDays) if (d.contributionCount && d.date.startsWith(`${year}-`)) out.days[d.date] = d.contributionCount;
         for (const x of col.commitContributionsByRepository || []) out.totals[x.repository.nameWithOwner] = x.contributions.totalCount;
@@ -188,8 +185,7 @@ export function createClient(host) {
 
         // Крупнейшие по коммитам; при равенстве — те, что пушились позже.
         const ranked = Object.keys(out.totals).sort((a, b) => out.totals[b] - out.totals[a] || (listed.indexOf(a) >>> 0) - (listed.indexOf(b) >>> 0));
-        const wanted = new Set(extra.map(n => n.toLowerCase()));
-        const queue = [...new Set([...ranked.slice(0, TOP_REPOS), ...ranked.filter(f => wanted.has(f.split('/').pop().toLowerCase()))])];
+        const queue = ranked;
         const total = queue.length;
         let done = 0;
         onProgress?.(0, total);
@@ -198,7 +194,7 @@ export function createClient(host) {
         async function worker() {
             for (let full = queue.shift(); full; full = queue.shift()) {
                 try {
-                    const days = await repoDays(year, full, login, emails);
+                    const days = await repoDays(year, full, login, emails, () => { if (!out.truncated.includes(full)) out.truncated.push(full); });
                     if (Object.keys(days).length) out.repos[full] = days;
                 } catch (e) {
                     if (e.rateLimited) {            // лимит не снимается — отдаём то, что успели
