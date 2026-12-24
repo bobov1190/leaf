@@ -6,6 +6,7 @@
 import * as E from './engine.js';
 import { createYear } from './year.js';
 import { createCleanup } from './cleanup.js';
+import { overviewHtml } from './overview.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
@@ -56,43 +57,7 @@ export function createView(store) {
     const repoLink = r => `<a class="rp-link" href="${esc(r.html_url)}" target="_blank" rel="noopener">${esc(r.name)}</a>`;
 
     // ── Overview ───────────────────────────────────────────────────────────
-    function overview() {
-        const { repos, profile, deep, demo } = store.state;
-        const t = now();
-        const s = E.repoStats(repos, t);
-        const hm = E.heatmap({ repos, deep, weeks: 26, now: t });
-        const maxLang = s.langs[0]?.[1] || 1;
-
-        const tiles = `<div class="rp-tiles">
-            ${tile('Репозиториев', E.fmt(s.total), '', `${s.pub} публичных · ${s.priv} приватных`)}
-            ${tile('Звёзд', E.fmt(s.stars), 'amber', `${E.fmt(s.forks)} форков`)}
-            ${tile('Активных за 30 дней', s.by.active, 'green', `${s.new30} новых`)}
-            ${tile('Средний health', s.avgHealth + '%', s.avgHealth >= 60 ? 'green' : 'amber', E.fsize(s.size))}
-        </div>`;
-
-        const status = card('Состояние репозиториев',
-            bar(E.STATUS_ORDER.map(k => ({ n: s.by[k], c: E.STATUS_COLOR[k], t: E.STATUS_LABEL[k] })), s.total || 1)
-            + `<div class="rp-legend">${E.STATUS_ORDER.map(k => `<span><i style="background:${E.STATUS_COLOR[k]}"></i>${E.STATUS_LABEL[k]} <b>${s.by[k]}</b></span>`).join('')}</div>`);
-
-        const langs = card('Языки', s.langs.slice(0, 8).map(([l, n]) =>
-            `<div class="rp-row"><span class="rp-row-n"><i style="background:${E.langColor(l)}"></i>${esc(l)}</span>
-             <span class="rp-meter"><i style="width:${n / maxLang * 100}%;background:${E.langColor(l)}"></i></span><b>${n}</b></div>`).join(''));
-
-        const insights = card('Что видно', E.buildInsights(repos, s, t).map(i =>
-            `<div class="rp-insight ${i.tone}"><span class="rp-dot"></span><div>${partsHtml(i.parts)}</div></div>`).join(''));
-
-        const activity = card(hm.agg ? 'Коммиты за полгода' : 'Пуши за полгода', heatmapHtml(hm)
-            + `<div class="rp-streaks">
-                <span>Серия: <b>${hm.streak.cur}</b> ${E.pl(hm.streak.cur, ['день', 'дня', 'дней'])}</span>
-                <span>Рекорд: <b>${hm.streak.best}</b></span>
-                <span>Активных дней: <b>${hm.streak.act}</b></span></div>`, 'rp-span2');
-
-        const who = profile ? `<div class="rp-who">${profile.avatar ? `<img src="${esc(profile.avatar)}" alt="">` : '<div class="rp-avatar-ph"></div>'}
-            <div><div class="rp-who-n">${esc(profile.name || profile.login)}</div><div class="rp-who-s">@${esc(profile.login)} · ${profile.followers ?? 0} подписчиков</div></div>
-            ${demo ? '<span class="rp-badge">демо-данные</span>' : ''}</div>` : '';
-
-        return who + tiles + `<div class="rp-grid">${status}${langs}${insights}${activity}</div>`;
-    }
+    const overview = () => overviewHtml(store.state, now(), heatmapHtml);
 
     function heatmapHtml(hm) {
         const lvl = v => v <= 0 ? 0 : Math.min(4, Math.ceil(v / hm.max * 4));
@@ -236,6 +201,12 @@ export function createView(store) {
     const ACTIONS = {
         tab: v => { S.tab = v; render(); $('rp-body').scrollTop = 0; },
         close,
+        go: v => {
+            const [kind, value] = v.split(':');
+            Object.assign(S, { tab: 'repos', flt: kind === 'flt' ? value : 'all', lang: kind === 'lang' ? value : '', q: '' });
+            render();
+            $('rp-body').scrollTop = 0;
+        },
         refresh: () => store.load(true),
         scan: () => store.scan(),
         flt: v => { S.flt = v; render(); },
