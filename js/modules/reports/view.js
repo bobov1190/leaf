@@ -110,7 +110,7 @@ export function createView(store) {
         const hm = E.heatmap({ repos: all, deep, weeks: 52, now: t });
         const hg = E.hourGrid(all, deep);
         const weeks = E.weeklySums(deep, t);
-        const top = E.deepPerRepo(deep).slice(0, 10);
+        const top = E.deepPerRepo(deep).slice(0, 8);
 
         const scanBox = demo ? '<div class="rp-note">В демо-режиме сканирования нет. Добавь токен или открой репозиторий.</div>'
             : `<div class="rp-scan">
@@ -130,12 +130,12 @@ export function createView(store) {
             <span class="rp-meter"><i style="width:${x.total / top[0].total * 100}%"></i></span><b>${x.total}</b></div>`).join('')
             : '<div class="rp-note">Появится после сканирования.</div>';
 
-        return scanBox + `<div class="rp-grid">
+        return `<div class="rp-act">${scanBox}<div class="rp-act-grid">
             ${card(hm.agg ? `Коммиты за год: ${hm.total}` : 'Пуши за год', heatmapHtml(hm), 'rp-span2')}
             ${card(hg.real ? 'Когда ты коммитишь' : 'Время последних пушей', hours)}
             ${card('Коммиты по неделям', weekly)}
-            ${card('Самые живые репозитории', tops, 'rp-span2')}
-        </div>`;
+            ${card('Самые живые репозитории', tops)}
+        </div></div>`;
     }
 
     // ── Render ─────────────────────────────────────────────────────────────

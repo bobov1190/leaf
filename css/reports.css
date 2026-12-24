@@ -249,3 +249,27 @@
 .rp-ov .rp-heat-wrap { overflow: hidden; }
 .rp-ov .rp-heat, .rp-ov .rp-heat-months { gap: 2px; min-width: 0; width: 100%; }
 .rp-ov .rp-heat i { width: auto; min-width: 0; }
+
+/* Активность: один экран без скролла */
+.rp-body:has(.rp-act) { padding: 14px 20px; }
+.rp-view:has(.rp-act) { max-width: 1400px; }
+.rp-act { display: flex; flex-direction: column; gap: 12px; }
+.rp-act .rp-scan { margin: 0; padding: 10px 14px; }
+.rp-act-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rp-act .rp-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.rp-act .rp-card-h { padding: 9px 14px; }
+.rp-act .rp-card-b { padding: 10px 14px; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: center; }
+.rp-act .rp-span2 { grid-column: 1 / -1; }
+.rp-act .rp-heat-wrap { overflow: hidden; }
+.rp-act .rp-heat, .rp-act .rp-heat-months { min-width: 0; width: 100%; gap: 3px; }
+.rp-act .rp-heat i { aspect-ratio: auto; width: auto; min-width: 0; height: 15px; }
+.rp-act .rp-hours { min-width: 0; }
+.rp-act .rp-hrow i { min-width: 0; }
+.rp-act .rp-bars { height: 100%; min-height: 90px; gap: 2px; }
+.rp-act .rp-row { padding-top: 2px; padding-bottom: 2px; margin: 0; }
+@media (min-width: 1000px) and (min-height: 620px) {
+    .rp-body:has(.rp-act) { overflow: hidden; }
+    .rp-view:has(.rp-act), .rp-act { height: 100%; }
+    .rp-act-grid { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
+}
+@media (max-width: 999px) { .rp-act-grid { grid-template-columns: minmax(0, 1fr); } .rp-act .rp-heat-wrap { overflow-x: auto; } .rp-act .rp-heat, .rp-act .rp-heat-months { min-width: 520px; } }
