@@ -108,8 +108,41 @@ export function createStore(host) {
         emit();
     }
 
+    async function verifyEmpty(names) {
+        const known = st.emptiness || {};
+        const todo = st.demo ? [] : names.filter(f => !(f in known));
+        if (!todo.length) return;
+        st = { ...st, emptiness: { ...known, ...Object.fromEntries(todo.map(f => [f, null])) } };
+        for (const full of todo) {
+            const has = await client.hasCommits(full);
+            st = { ...st, emptiness: { ...st.emptiness, [full]: has === null ? null : !has } };
+        }
+        emit();
+    }
+
+    /** Выполняет действие по очереди. Возвращает причину досрочной остановки или null. */
+    async function runAction(kind, names, token, onResult) {
+        for (const [i, full] of names.entries()) {
+            try {
+                if (i) await host.sleep(1000);   // GitHub просит не слать изменения пачкой
+                await client.change(kind, full, token);
+                const patch = { archive: { archived: true }, unarchive: { archived: false }, private: { private: true } }[kind];
+                st = { ...st, repos: kind === 'delete' ? st.repos.filter(r => r.full_name !== full)
+                    : st.repos.map(r => r.full_name === full ? { ...r, ...patch } : r) };
+                save();
+                onResult(full, true);
+            } catch (e) {
+                onResult(full, e.message);
+                if (e.stop) { emit(); return `Остановлено: ${e.message}. Остальные репозитории не тронуты.`; }
+            }
+        }
+        emit();
+        return null;
+    }
+
     return {
-        load, scan, loadYear,
+        load, scan, loadYear, verifyEmpty, runAction,
+        canWrite: () => !!host.getToken(),
         reloadYear: year => loadYear(year, true),
         hidden(year) { try { return JSON.parse(ls.getItem(`leaf_year_hidden::${owner || 'me'}::${year}`)) || []; } catch { return []; } },
         saveHidden(year, list) {

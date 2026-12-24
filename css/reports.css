@@ -199,3 +199,12 @@
 @media (prefers-reduced-motion: reduce) { .rp-anim .ink { animation: none; } }
 .rp-pick { display: block; }
 .rp-pick-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+
+.rp-checks { max-height: 260px; overflow-y: auto; margin-top: 8px; }
+.rp-confirm { margin-bottom: 16px; border-color: var(--accent); }
+.rp-joblist { list-style: none; margin: 10px 0; padding: 0; max-height: 220px; overflow-y: auto; font-size: 12.5px; }
+.rp-joblist li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.rp-jobform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.rp-field { display: flex; flex-direction: column; gap: 5px; flex-basis: 100%; max-width: 460px; font-size: 12px; color: var(--text-muted); }
+.rp-ok { color: var(--green, #3fb950); }
+.rp-err, .rp-hot { color: var(--red); }

@@ -5,6 +5,7 @@
 
 import * as E from './engine.js';
 import { createYear } from './year.js';
+import { createCleanup } from './cleanup.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
@@ -33,7 +34,7 @@ const SHELL = `
 <div class="rp-body" id="rp-body"></div>`;
 
 export function createView(store) {
-    const S = { tab: 'overview', flt: 'all', lang: '', q: '', sort: { k: 'pushed_at', d: -1 }, picked: new Set() };
+    const S = { tab: 'overview', flt: 'all', lang: '', q: '', sort: { k: 'pushed_at', d: -1 } };
     let root = null;
     let wired = false;
 
@@ -172,29 +173,10 @@ export function createView(store) {
         </div>`;
     }
 
-    // ── Cleanup ────────────────────────────────────────────────────────────
-    function clean() {
-        const groups = E.cleanGroups(store.state.repos, now());
-        const picked = S.picked.size;
-        const groupsHtml = groups.map(g => `<section class="rp-card"><header class="rp-card-h">
-            <span>${esc(g.t)} <b class="rp-count">${g.list.length}</b></span>
-            ${g.list.length ? `<button class="rp-pill" data-act="pick-all" data-v="${g.id}">Выбрать все</button>` : ''}</header>
-            <div class="rp-card-b"><div class="rp-sub" style="margin-bottom:8px">${esc(g.d)}</div>
-            ${g.list.length ? g.list.slice(0, 40).map(r => `<label class="rp-check"><input type="checkbox" data-act="pick" data-v="${esc(r.full_name)}" ${S.picked.has(r.full_name) ? 'checked' : ''}>
-                <span>${esc(r.name)}</span><span class="rp-sub">${esc(E.ago(E.daysSince(r, now())))}</span></label>`).join('')
-                + (g.list.length > 40 ? `<div class="rp-sub">…и ещё ${g.list.length - 40}</div>` : '')
-                : '<div class="rp-note">Всё чисто</div>'}</div></section>`).join('');
-        return `<div class="rp-actionbar"><span>Выбрано: <b>${picked}</b></span>
-            <button class="rp-pill" data-act="script" data-v="clone" ${picked ? '' : 'disabled'}>Скрипт: clone</button>
-            <button class="rp-pill" data-act="script" data-v="archive" ${picked ? '' : 'disabled'}>Скрипт: archive</button>
-            <button class="rp-pill danger" data-act="script" data-v="delete" ${picked ? '' : 'disabled'}>Скрипт: delete</button>
-            <span class="rp-sub">Leaf ничего не удаляет сам — скрипт копируется в буфер, запускаешь его сам.</span></div>
-            <div class="rp-grid">${groupsHtml}</div>`;
-    }
-
     // ── Render ─────────────────────────────────────────────────────────────
     const yr = createYear(store, () => render());
-    const VIEWS = { overview, repos, activity, clean, year: () => yr.html() };
+    const cl = createCleanup(store, () => render(), text => copy(text));
+    const VIEWS = { overview, repos, activity, clean: () => cl.html(), year: () => yr.html() };
 
     function render() {
         if (!isOpen()) return;
@@ -259,13 +241,6 @@ export function createView(store) {
         flt: v => { S.flt = v; render(); },
         sort: v => { S.sort = { k: v, d: S.sort.k === v ? -S.sort.d : (v === 'name' || v === 'language' ? 1 : -1) }; render(); },
         csv: () => download('repos.csv', E.reposCsv(E.filterRepos(store.state.repos, S, now()), now()), 'text/csv;charset=utf-8'),
-        pick: (v, el) => { el.checked ? S.picked.add(v) : S.picked.delete(v); render(); },
-        'pick-all': v => {
-            const g = E.cleanGroups(store.state.repos, now()).find(x => x.id === v);
-            g?.list.forEach(r => S.picked.add(r.full_name));
-            render();
-        },
-        script: v => copy(E.script(v, [...S.picked], now())),
     };
 
     function wire() {
@@ -275,16 +250,18 @@ export function createView(store) {
             const el = e.target.closest('[data-act]');
             if (!el || el.disabled || el.tagName === 'TH' && e.target.closest('a')) return;
             if (el.tagName === 'INPUT') return;
-            if (el.dataset.act.startsWith('y-')) yr.click(el.dataset.act, el.dataset.v);
+            if (el.dataset.act.startsWith('c-')) cl.click(el.dataset.act, el.dataset.v);
+            else if (el.dataset.act.startsWith('y-')) yr.click(el.dataset.act, el.dataset.v);
             else ACTIONS[el.dataset.act]?.(el.dataset.v, el);
         });
         root.addEventListener('change', e => {
             const el = e.target;
             if (el.dataset.y) yr.input(el);
-            else if (el.matches('input[data-act="pick"]')) ACTIONS.pick(el.dataset.v, el);
+            else if (el.dataset.c) cl.change(el);
             else if (el.id === 'rp-lang') { S.lang = el.value; renderTable(); }
         });
         root.addEventListener('input', e => {
+            if (e.target.dataset.c) cl.type(e.target, root);
             if (e.target.id === 'rp-q') { S.q = e.target.value; renderTable(); }
         });
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) close(); });

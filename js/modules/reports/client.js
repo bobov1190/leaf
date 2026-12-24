@@ -41,6 +41,32 @@ export function createClient(host) {
         return { data: await res.json() };
     }
 
+    /** Изменяет репозиторий. token — разовый (для удаления), иначе берётся токен Leaf. */
+    async function change(kind, full, token) {
+        const del = kind === 'delete';
+        const body = { archive: { archived: true }, unarchive: { archived: false }, private: { private: true } }[kind];
+        if (!del && !body) throw new Error('Неизвестное действие');
+        const h = headers();
+        if (token) h.Authorization = `Bearer ${token}`;
+        const res = await host.fetch(`${API}/repos/${full}`, {
+            method: del ? 'DELETE' : 'PATCH', headers: h, body: del ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT),
+        });
+        if (res.ok) return;
+        const limited = res.status === 429 || (res.status === 403 && (res.headers?.get?.('x-ratelimit-remaining') === '0' || res.headers?.get?.('retry-after')));
+        const e = new Error(limited ? 'Лимит запросов GitHub'
+            : res.status === 401 ? 'Токен недействителен'
+            : res.status === 403 ? (del ? 'Нет права delete_repo или прав администратора' : 'Нет прав на изменение')
+            : res.status === 404 ? 'Не найден или токен не видит его' : `Ошибка GitHub ${res.status}`);
+        e.stop = limited || res.status === 401;
+        throw e;
+    }
+
+    /** true / false — есть ли коммиты; null — проверить не удалось. */
+    async function hasCommits(full) {
+        try { await get(`/repos/${full}/commits?per_page=1`); return true; }
+        catch (e) { return e.status === 409 ? false : null; }
+    }
+
     async function listRepos(owner) {
         const hasToken = !!host.getToken();
         if (!hasToken && !owner) throw new Error('Нужен токен или открытый репозиторий');
@@ -212,5 +238,5 @@ export function createClient(host) {
         return out;
     }
 
-    return { listRepos, getProfile, deepScan, yearData, repoDays, myEmails };
+    return { change, hasCommits, listRepos, getProfile, deepScan, yearData, repoDays, myEmails };
 }
