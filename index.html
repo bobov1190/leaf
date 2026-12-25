@@ -1303,46 +1303,15 @@
                             </div>
                         </div>
                     </div>
-
-                    <div class="pl-bottom">
-                    <div class="pl-card">
-                        <div class="pl-card-header">
-                            <div class="pl-card-title">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" stroke-width="1.7" />
-                                    <path d="M22 6l-10 7L2 6" stroke-width="1.7" />
-                                </svg>
-                                Messages
-                            </div>
-                            <button class="pl-btn pl-btn-secondary" onclick="Planner.openComposeModal()">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" stroke-width="2" stroke-linecap="round" /></svg>
-                                New
-                            </button>
-                        </div>
-                        <div class="pl-card-body">
-                            <div class="pl-msg-filter-row">
-                                <button class="pl-btn pl-btn-ghost pl-msg-filter-btn active" data-filter="all">All</button>
-                                <button class="pl-btn pl-btn-ghost pl-msg-filter-btn" data-filter="unread">Unread</button>
-                                <button class="pl-btn pl-btn-ghost pl-msg-filter-btn" data-filter="important">Important</button>
-                            </div>
-                            <div id="pl-messages-list"></div>
-                        </div>
-                    </div>
-                    <div class="pl-card">
-                        <div class="pl-card-header">
-                            <div class="pl-card-title">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke-width="1.7" />
-                                    <circle cx="9" cy="7" r="4" stroke-width="1.7" />
-                                    <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke-width="1.7" stroke-linecap="round" />
-                                </svg>
-                                Team
-                            </div>
-                        </div>
-                        <div class="pl-card-body" id="pl-team-list"></div>
-                    </div>
-                    </div>
                 </div>
+
+                <section class="pl-card pl-activity">
+                    <div class="pl-card-header">
+                        <div class="pl-card-title" id="pl-act-total">GitHub activity</div>
+                        <div class="pl-act-years" id="pl-act-years"></div>
+                    </div>
+                    <div class="pl-card-body" id="pl-act-body"></div>
+                </section>
             </div>
         </div>
     </div>
@@ -1387,35 +1356,6 @@
             <div class="pl-modal-footer">
                 <button class="pl-btn pl-btn-secondary" onclick="Planner.closeEventModal()">Cancel</button>
                 <button class="pl-btn pl-btn-primary" id="pl-event-submit" onclick="Planner.submitEventModal()">Create event</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Compose message modal -->
-    <div class="pl-modal-overlay" id="pl-compose-modal">
-        <div class="pl-modal">
-            <div class="pl-modal-header">
-                <div class="pl-modal-title">New message</div>
-                <button class="planner-close-btn" onclick="Planner.closeComposeModal()">
-                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" stroke-width="2" stroke-linecap="round" /></svg>
-                </button>
-            </div>
-            <div class="pl-modal-body">
-                <div class="pl-form-field" style="margin-bottom:10px">
-                    <label class="pl-form-label">Author</label>
-                    <input class="pl-input" id="pl-compose-author" placeholder="Name">
-                </div>
-                <div class="pl-form-field" style="margin-bottom:10px">
-                    <label class="pl-form-label">Message</label>
-                    <textarea class="pl-textarea" id="pl-compose-content" rows="3"></textarea>
-                </div>
-                <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim)">
-                    <input type="checkbox" id="pl-compose-important"> Mark as important
-                </label>
-            </div>
-            <div class="pl-modal-footer">
-                <button class="pl-btn pl-btn-secondary" onclick="Planner.closeComposeModal()">Cancel</button>
-                <button class="pl-btn pl-btn-primary" onclick="Planner.submitCompose()">Send</button>
             </div>
         </div>
     </div>

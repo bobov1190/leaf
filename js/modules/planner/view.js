@@ -13,9 +13,7 @@ const ICONS = {
     pin:      `<path d="M12 2C8.686 2 6 4.686 6 8c0 4.5 6 12 6 12s6-7.5 6-12c0-3.314-2.686-6-6-6z" stroke-width="1.7"/><circle cx="12" cy="8" r="2" stroke-width="1.7"/>`,
     trash:    `<path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-width="1.7" stroke-linecap="round"/>`,
     edit:     `<path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" stroke-width="1.7" stroke-linecap="round"/>`,
-    mail:     `<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" stroke-width="1.7"/><path d="M22 6l-10 7L2 6" stroke-width="1.7"/>`,
     task:     `<path d="M9 11l3 3L22 4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" stroke-width="1.7" stroke-linecap="round"/>`,
-    users:    `<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke-width="1.7"/><circle cx="9" cy="7" r="4" stroke-width="1.7"/>`,
 };
 const icon = (name, size = 14) =>
     `<svg width="${size}" height="${size}" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">${ICONS[name] || ''}</svg>`;
@@ -39,13 +37,12 @@ const SYNC_LABEL = {
     offline: ['Offline — will retry', 'offline'],
 };
 
-export function createView(store) {
+export function createView(store, activity) {
     const S = {
         tab: localStorage.getItem('leaf_planner_tab') || 'events',
         calYear: new Date().getFullYear(),
         calMonth: new Date().getMonth(),
         selectedDay: null,
-        msgFilter: 'all',
         todoFilter: 'all',
         editingEventId: null,
     };
@@ -54,7 +51,6 @@ export function createView(store) {
 
     // ── Data access ────────────────────────────────────────────────────────
     const events   = () => store.list('events');
-    const messages = () => store.list('messages');
     const todos    = () => store.list('todos');
 
     const eventsForDay = (y, m, d) => events().filter(e => {
@@ -144,23 +140,6 @@ export function createView(store) {
             : `<div class="pl-empty">${icon('calendar', 22)}No events yet</div>`;
     };
 
-    const renderMessages = () => {
-        const el = $('pl-messages-list');
-        if (!el) return;
-        let list = messages();
-        if (S.msgFilter === 'unread')    list = list.filter(m => m.unread);
-        if (S.msgFilter === 'important') list = list.filter(m => m.important);
-        el.innerHTML = list.length ? list.map(m => `
-          <div class="pl-msg-item ${m.unread ? 'unread' : ''}" onclick="Planner.markRead('${m.id}')">
-            <div class="pl-msg-avatar">${esc((m.author || '?').charAt(0))}</div>
-            <div class="pl-msg-content">
-              <div class="pl-msg-header"><span class="pl-msg-author">${esc(m.author)}</span><span class="pl-msg-time">${esc(m.time)}</span></div>
-              <div class="pl-msg-text">${esc(m.content)}</div>
-            </div>
-            ${m.important ? `<div class="pl-msg-important-dot" title="Important"></div>` : ''}
-          </div>`).join('') : `<div class="pl-empty">${icon('mail', 22)}No messages</div>`;
-    };
-
     const renderTodos = (listId = 'pl-todos-list') => {
         const el = $(listId);
         if (!el) return;
@@ -178,28 +157,14 @@ export function createView(store) {
         }).join('') : `<div class="pl-empty">${icon('task', 22)}No tasks</div>`;
     };
 
-    const renderTeam = () => {
-        const el = $('pl-team-list');
-        if (!el) return;
-        const list = store.list('team');
-        el.innerHTML = list.length ? list.map(m => `
-          <div class="pl-team-item">
-            <div class="pl-team-avatar">${esc((m.name || '?').split(' ').map(n => n[0]).join(''))}</div>
-            <span class="pl-team-name">${esc(m.name)}</span>
-            <span class="pl-team-role">${esc(m.role)}</span>
-          </div>`).join('') : `<div class="pl-empty">${icon('users', 22)}No team members yet</div>`;
-    };
-
     const renderStats = () => {
         const el = $('pl-stats-row');
         if (!el) return;
         const t = todos(), done = t.filter(x => x.done).length;
         const upcoming = events().filter(e => e.status === 'Upcoming').length;
-        const unread = messages().filter(m => m.unread).length;
         el.innerHTML = `
           <div class="pl-stat-card"><div class="pl-stat-value pl-stat-accent">${upcoming}</div><div class="pl-stat-label">Upcoming events</div></div>
-          <div class="pl-stat-card"><div class="pl-stat-value pl-stat-green">${done}/${t.length}</div><div class="pl-stat-label">Tasks done</div></div>
-          <div class="pl-stat-card"><div class="pl-stat-value pl-stat-yellow">${unread}</div><div class="pl-stat-label">Unread messages</div></div>`;
+          <div class="pl-stat-card"><div class="pl-stat-value pl-stat-green">${done}/${t.length}</div><div class="pl-stat-label">Tasks done</div></div>`;
     };
 
     const renderSync = () => {
@@ -217,9 +182,7 @@ export function createView(store) {
         renderCal('pl-cal-grid', 'pl-cal-title', 'pl-cal-prev', 'pl-cal-next');
         renderDayEvents('pl-day-events', 'pl-day-events-label', 'pl-day-events-list');
         renderEvents();
-        renderMessages();
         renderTodos('pl-todos-list');
-        renderTeam();
         renderTabs();
     }
 
@@ -240,6 +203,7 @@ export function createView(store) {
         $('plannerOverlay').classList.add('open');
         $('plannerBtn')?.classList.add('planner-open');
         render();
+        activity?.render();
         await store.load();
         render();
     };
@@ -334,35 +298,6 @@ export function createView(store) {
         render();
     };
 
-    // ── Messages ───────────────────────────────────────────────────────────
-    const markRead = id => store.update('messages', id, { unread: false });
-
-    const setMsgFilter = f => {
-        S.msgFilter = f;
-        document.querySelectorAll('.pl-msg-filter-btn').forEach(b => b.classList.remove('active'));
-        document.querySelector(`.pl-msg-filter-btn[data-filter="${f}"]`)?.classList.add('active');
-        render();
-    };
-
-    const openComposeModal = () => {
-        $('pl-compose-author').value = '';
-        $('pl-compose-content').value = '';
-        $('pl-compose-important').checked = false;
-        $('pl-compose-modal').classList.add('open');
-        $('pl-compose-author').focus();
-    };
-
-    const closeComposeModal = () => $('pl-compose-modal').classList.remove('open');
-
-    const submitCompose = () => {
-        const author = $('pl-compose-author').value.trim();
-        const content = $('pl-compose-content').value.trim();
-        if (!author || !content) return;
-        const time = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-        store.prepend('messages', { author, content, time, unread: true, important: $('pl-compose-important').checked });
-        closeComposeModal();
-    };
-
     // ── Wiring ─────────────────────────────────────────────────────────────
     let wired = false;
     const init = () => {
@@ -372,12 +307,9 @@ export function createView(store) {
         document.addEventListener('keydown', e => {
             if (e.key !== 'Escape' || !isOpen()) return;
             if ($('pl-event-modal')?.classList.contains('open'))   { closeEventModal(); return; }
-            if ($('pl-compose-modal')?.classList.contains('open')) { closeComposeModal(); return; }
             close();
         });
         document.addEventListener('click', e => {
-            const mf = e.target.closest('.pl-msg-filter-btn');
-            if (mf) setMsgFilter(mf.dataset.filter);
             const tf = e.target.closest('.pl-todo-filter-btn');
             if (tf) setTodoFilter(tf.dataset.filter);
         });
@@ -395,6 +327,5 @@ export function createView(store) {
         init, open, close, setTab, selectDay,
         openEventModal, closeEventModal, submitEventModal, deleteEvent,
         toggleTodo, deleteTodo, showTodoInput, hideTodoInput, createTodo, setTodoFilter,
-        markRead, setMsgFilter, openComposeModal, closeComposeModal, submitCompose,
     };
 }

@@ -7,10 +7,11 @@
 
 import { createStore } from './store.js';
 import { createView } from './view.js';
+import { createActivity } from './activity.js';
 
 export function createPlanner(host) {
     const store = createStore(host);
-    const view = createView(store);
+    const view = createView(store, createActivity({ getToken: host.getToken }));
     return {
         ...view,
         /** Pushes pending changes to the repository right now. */

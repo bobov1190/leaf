@@ -712,25 +712,40 @@
 .pl-sync.saving  { color: #d29922; }
 .pl-sync.offline { color: #f85149; }
 
-/* ── Один экран: статистика и Events/Tasks слева, календарь и лента справа ── */
-#pv-overview.active { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 16px; padding: 16px; }
-#pv-overview > div { display: flex; flex-direction: column; gap: 16px; min-height: 0; height: 100%; }
-#pv-overview .pl-stats-row { margin: 0; }
+/* ── Один экран: Events/Tasks и календарь сверху, год активности снизу ── */
+#pv-overview.active { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 16px; padding: 16px; overflow-y: auto; }
+#pv-overview > div { display: flex; flex-direction: column; gap: 16px; min-height: 300px; }
+#pv-overview .pl-stats-row { margin: 0; grid-template-columns: 1fr 1fr; }
 #pv-overview .pl-card { display: flex; flex-direction: column; min-height: 0; }
 #pv-overview .pl-card-body { min-height: 0; overflow-y: auto; }
-.pl-switch-card, .pl-bottom, .pl-bottom .pl-card { flex: 1; }
-.pl-bottom { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; min-height: 160px; }
+#pv-overview > div > .pl-card, .pl-switch-card .pl-card-body { flex: 1; }
+#pv-overview .pl-cal-grid { flex: 1; grid-auto-rows: minmax(26px, 1fr); }
+#pv-overview .pl-cal-day { aspect-ratio: auto; height: auto; }
+#pv-overview .pl-day-events { max-height: 90px; overflow-y: auto; }
 .pl-switch-card [data-pane][hidden] { display: none; }
-.pl-switch-card .pl-card-body { flex: 1; }
 .pl-seg { display: flex; gap: 2px; padding: 3px; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--r); }
 .pl-seg button { padding: 4px 14px; border: 0; border-radius: var(--r); background: none; color: var(--text-muted); font: 600 12px inherit; font-family: inherit; cursor: pointer; }
 .pl-seg button.active { background: var(--accent); color: #fff; }
 .pl-seg span { opacity: .65; margin-left: 4px; }
 .pl-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#pv-overview .pl-cal-day { aspect-ratio: auto; height: clamp(26px, 4.6vh, 38px); }
-#pv-overview .pl-day-events { max-height: 90px; overflow-y: auto; }
+
+.pl-activity { grid-column: 1 / -1; }
+.pl-act-years { display: flex; flex-wrap: wrap; gap: 4px; }
+.pl-act-years button { padding: 3px 10px; border: 0; border-radius: var(--r); background: none; color: var(--text-muted); font-family: inherit; font-size: 12px; cursor: pointer; }
+.pl-act-years button.active { background: var(--accent); color: #fff; }
+.pl-act-months, .pl-act-grid { display: grid; grid-template-columns: repeat(var(--weeks), minmax(0, 17px)); justify-content: center; gap: 3px; }
+.pl-act-months { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; white-space: nowrap; }
+.pl-act-months span { grid-row: 1; }
+.pl-act-grid i { aspect-ratio: 1; border-radius: 3px; }
+.pl-activity i.l0 { background: rgba(127,127,140,.14); }
+.pl-activity i.l1 { background: #0e4429; }
+.pl-activity i.l2 { background: #006d32; }
+.pl-activity i.l3 { background: #26a641; }
+.pl-activity i.l4 { background: #39d353; }
+.pl-act-foot { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.pl-act-foot b { color: var(--text); font-weight: 600; }
+.pl-act-legend { margin-left: auto; display: flex; align-items: center; gap: 3px; }
+.pl-act-legend i { width: 11px; height: 11px; border-radius: 2px; }
 @media (max-width: 860px) {
   #pv-overview.active { grid-template-columns: 1fr; grid-template-rows: none; }
-  #pv-overview > div { height: auto; }
-  .pl-bottom { grid-template-columns: 1fr; }
 }
