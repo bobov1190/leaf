@@ -37,6 +37,40 @@ const SYNC_LABEL = {
     offline: ['Offline — will retry', 'offline'],
 };
 
+const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const plusDays = (n, from = new Date()) => dayKey(new Date(from.getFullYear(), from.getMonth(), from.getDate() + n));
+const WORDS = { today: 0, 'сегодня': 0, tomorrow: 1, 'завтра': 1, 'послезавтра': 2 };
+const WEEKDAYS = { sunday: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, wednesday: 3, thursday: 4, thu: 4, friday: 5, fri: 5, saturday: 6,
+    'вс': 0, 'пн': 1, 'вт': 2, 'ср': 3, 'чт': 4, 'пт': 5, 'сб': 6 };
+
+/** "Fix bug tomorrow !" → { task, due, high }. Only words at the END of the line are read. */
+export function parseTask(text, now = new Date()) {
+    const words = String(text).trim().split(/\s+/).filter(Boolean);
+    let due = null, high = false;
+    while (words.length > 1) {
+        const w = words[words.length - 1].toLowerCase();
+        const dm = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/.exec(w);
+        if (w === '!') high = true;
+        else if (!due && w in WORDS) due = plusDays(WORDS[w], now);
+        else if (!due && w in WEEKDAYS) due = plusDays((WEEKDAYS[w] - now.getDay() + 7) % 7 || 7, now);
+        else if (!due && dm) {
+            let y = +(dm[3] || now.getFullYear());
+            let d = new Date(y, dm[2] - 1, +dm[1]);
+            if (d.getMonth() !== dm[2] - 1) break;                    // 31.02 is not a date
+            if (!dm[3] && dayKey(d) < dayKey(now)) d = new Date(y + 1, dm[2] - 1, +dm[1]);
+            due = dayKey(d);
+        } else break;
+        words.pop();
+    }
+    let task = words.join(' ');
+    if (/^!\s*\S/.test(task)) { high = true; task = task.replace(/^!\s*/, ''); }
+    return { task, due, high };
+}
+
+/** Pasted list → task lines without bullets, numbers and checkboxes. */
+export const splitLines = text => String(text).split(/\r?\n/)
+    .map(l => l.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+)?(?:\[[ xX]?\]\s*)?/, '').trim()).filter(Boolean);
+
 export function createView(store, activity) {
     const S = {
         tab: localStorage.getItem('leaf_planner_tab') || 'events',
@@ -45,6 +79,10 @@ export function createView(store, activity) {
         selectedDay: null,
         todoFilter: 'all',
         editingEventId: null,
+        high: false,
+        editing: null,
+        deleted: null,
+        undoTimer: 0,
     };
 
     const isOpen = () => $('plannerOverlay')?.classList.contains('open');
@@ -140,21 +178,48 @@ export function createView(store, activity) {
             : `<div class="pl-empty">${icon('calendar', 22)}No events yet</div>`;
     };
 
+    const dueLabel = t => {
+        if (!t.due) return t.legacyDate || '';
+        if (t.due === plusDays(0)) return 'Today';
+        if (t.due === plusDays(1)) return 'Tomorrow';
+        return (!t.done && t.due < plusDays(0) ? 'Overdue · ' : '') + fmtShortDate(t.due);
+    };
+    const bySchedule = (a, b) => a.done !== b.done ? (a.done ? 1 : -1)
+        : a.done ? String(b.doneAt || '').localeCompare(String(a.doneAt || ''))
+        : (a.due || '9999').localeCompare(b.due || '9999') || (b.high ? 1 : 0) - (a.high ? 1 : 0) || b.id.localeCompare(a.id);
+
+    const renderEditor = () => {
+        const e = S.editing;
+        return `<div class="pl-todo-edit">
+          <input class="pl-input" data-edit="task" value="${esc(e.task)}" aria-label="Task">
+          <input class="pl-input" data-edit="due" type="date" value="${esc(e.due)}" aria-label="Due date">
+          <button class="pl-chip${e.high ? ' active' : ''}" data-todo="edit-high">! High</button>
+          <button class="pl-btn pl-btn-primary" data-todo="save">Save</button>
+        </div>`;
+    };
+
     const renderTodos = (listId = 'pl-todos-list') => {
         const el = $(listId);
         if (!el) return;
+        const focused = el.contains(document.activeElement) ? document.activeElement.dataset.edit : null;
         let list = todos();
         if (S.todoFilter === 'active') list = list.filter(t => !t.done);
         if (S.todoFilter === 'done')   list = list.filter(t => t.done);
-        el.innerHTML = list.length ? list.map(t => {
-            const tag = t.due ? fmtShortDate(t.due) : (t.legacyDate || '');
-            return `<div class="pl-todo-item ${t.done ? 'done' : ''}" data-id="${t.id}">
-              <input type="checkbox" class="pl-todo-checkbox" ${t.done ? 'checked' : ''} onchange="Planner.toggleTodo('${t.id}')">
-              <label class="pl-todo-label" onclick="Planner.toggleTodo('${t.id}')">${esc(t.task)}</label>
-              ${tag ? `<span class="pl-todo-date-tag">${esc(tag)}</span>` : ''}
-              <div class="pl-todo-actions"><button class="pl-btn-icon" onclick="Planner.deleteTodo('${t.id}')">${icon('trash', 12)}</button></div>
+        el.innerHTML = list.length ? list.slice().sort(bySchedule).map(t => {
+            if (S.editing?.id === t.id) return renderEditor();
+            const tag = dueLabel(t);
+            const late = !t.done && t.due && t.due < plusDays(0);
+            return `<div class="pl-todo-item ${t.done ? 'done' : ''}${t.high ? ' high' : ''}" data-id="${t.id}">
+              <input type="checkbox" class="pl-todo-checkbox" ${t.done ? 'checked' : ''} onchange="Planner.toggleTodo('${t.id}')" aria-label="Done">
+              <span class="pl-todo-label" data-todo="edit" title="Click to edit">${esc(t.task)}</span>
+              ${tag ? `<span class="pl-todo-date-tag${late ? ' late' : ''}">${esc(tag)}</span>` : ''}
+              <div class="pl-todo-actions">
+                <button class="pl-btn-icon" data-todo="edit" title="Edit">${icon('edit', 12)}</button>
+                <button class="pl-btn-icon" title="Delete" onclick="Planner.deleteTodo('${t.id}')">${icon('trash', 12)}</button>
+              </div>
             </div>`;
-        }).join('') : `<div class="pl-empty">${icon('task', 22)}No tasks</div>`;
+        }).join('') : `<div class="pl-empty">${icon('task', 22)}${S.todoFilter === 'done' ? 'Nothing done yet' : 'No tasks. Type one above and press Enter'}</div>`;
+        if (focused) el.querySelector(`[data-edit="${focused}"]`)?.focus();
     };
 
     const renderStats = () => {
@@ -271,26 +336,124 @@ export function createView(store, activity) {
 
     // ── Todos ──────────────────────────────────────────────────────────────
     const toggleTodo = id => { const t = store.find('todos', id); if (t) store.update('todos', id, { done: !t.done, doneAt: t.done ? null : new Date().toISOString() }); };
-    const deleteTodo = id => store.remove('todos', id);
-
-    const showTodoInput = (suffix = '') => {
-        $('pl-todo-add-row' + suffix)?.classList.add('show');
-        $('pl-todo-input' + suffix)?.focus();
+    const deleteTodo = id => {
+        const t = store.find('todos', id);
+        if (!t) return;
+        if (S.editing?.id === id) S.editing = null;
+        store.remove('todos', id);
+        S.deleted = t;
+        $('pl-todo-undo').hidden = false;
+        clearTimeout(S.undoTimer);
+        S.undoTimer = setTimeout(() => { S.deleted = null; $('pl-todo-undo').hidden = true; }, 6000);
+    };
+    const undoDelete = () => {
+        if (S.deleted) store.update('todos', S.deleted.id, { ...S.deleted, deleted: false });
+        S.deleted = null;
+        $('pl-todo-undo').hidden = true;
     };
 
-    const hideTodoInput = (suffix = '') => {
-        $('pl-todo-add-row' + suffix)?.classList.remove('show');
-        const inp = $('pl-todo-input' + suffix), dt = $('pl-todo-date' + suffix);
-        if (inp) inp.value = '';
-        if (dt) dt.value = '';
+    // What the composer is about to create: chips win over words typed in the line.
+    const draft = () => {
+        const raw = $('pl-todo-input').value.trim();
+        const picked = $('pl-todo-date').value;
+        const parsed = parseTask(raw);
+        return {
+            task: picked && parsed.due ? raw : parsed.task,
+            due: picked || parsed.due,
+            high: S.high || parsed.high,
+        };
     };
 
-    const createTodo = (suffix = '') => {
-        const task = $('pl-todo-input' + suffix)?.value.trim();
-        const due  = $('pl-todo-date' + suffix)?.value || null;
-        if (!task) return;
-        store.add('todos', { task, due, done: false });
-        hideTodoInput(suffix);
+    const renderComposer = () => {
+        const d = draft(), picked = $('pl-todo-date').value;
+        document.querySelectorAll('[data-due]').forEach(b => b.classList.toggle('active', !!d.due && d.due === plusDays(+b.dataset.due)));
+        $('pl-todo-high').classList.toggle('active', d.high);
+        $('pl-todo-date').classList.toggle('active', !!picked);
+        $('pl-todo-hint').textContent = d.task && d.due ? 'Due ' + dueLabel({ due: d.due }) : '';
+        $('pl-todo-submit').disabled = !d.task;
+    };
+
+    const resetComposer = () => {
+        $('pl-todo-input').value = '';
+        $('pl-todo-date').value = '';
+        S.high = false;
+        renderComposer();
+    };
+
+    const showTodoInput = () => $('pl-todo-input')?.focus();
+
+    const createTodo = () => {
+        const d = draft();
+        if (!d.task) return;
+        if (S.todoFilter === 'done') setTodoFilter('all');
+        store.add('todos', { ...d, done: false });
+        resetComposer();
+        showTodoInput();
+    };
+
+    const pasteTodos = e => {
+        const lines = splitLines(e.clipboardData?.getData('text') || '');
+        if (lines.length < 2 || $('pl-todo-input').value.trim()) return;
+        e.preventDefault();
+        const picked = $('pl-todo-date').value, high = S.high;
+        lines.forEach(line => {
+            const p = parseTask(line);
+            store.add('todos', { task: p.task, due: picked || p.due, high: high || p.high, done: false });
+        });
+        resetComposer();
+        $('pl-todo-hint').textContent = `Added ${lines.length} tasks`;
+    };
+
+    const startEdit = id => {
+        const t = store.find('todos', id);
+        if (!t) return;
+        S.editing = { id, task: t.task, due: t.due || '', high: !!t.high };
+        renderTodos();
+        document.querySelector('[data-edit="task"]')?.focus();
+    };
+    const saveEdit = () => {
+        const e = S.editing;
+        if (!e || !e.task.trim()) return;
+        S.editing = null;
+        store.update('todos', e.id, { task: e.task.trim(), due: e.due || null, high: e.high });
+    };
+    const cancelEdit = () => { S.editing = null; renderTodos(); };
+
+    const wireTodos = () => {
+        const pane = $('pl-tasks-pane'), input = $('pl-todo-input');
+        input.addEventListener('input', renderComposer);
+        input.addEventListener('paste', pasteTodos);
+        $('pl-todo-date').addEventListener('change', renderComposer);
+        pane.addEventListener('keydown', e => {
+            if (e.isComposing) return;
+            const editing = e.target.dataset.edit;
+            if (e.key === 'Enter' && e.target === input) createTodo();
+            else if (e.key === 'Enter' && editing) saveEdit();
+            else if (e.key === 'Escape' && editing) cancelEdit();
+            else if (e.key === 'Escape' && e.target === input && (input.value || $('pl-todo-date').value || S.high)) resetComposer();
+            else return;
+            e.preventDefault();
+            e.stopPropagation();          // Escape here must not close the whole Planner
+        });
+        pane.addEventListener('input', e => { if (S.editing && e.target.dataset.edit) S.editing[e.target.dataset.edit] = e.target.value; });
+        pane.addEventListener('click', e => {
+            const due = e.target.closest('[data-due]');
+            if (due) {
+                const value = plusDays(+due.dataset.due);
+                $('pl-todo-date').value = $('pl-todo-date').value === value ? '' : value;
+                renderComposer();
+                showTodoInput();
+                return;
+            }
+            const act = e.target.closest('[data-todo]')?.dataset.todo;
+            if (act === 'high') { S.high = !S.high; renderComposer(); showTodoInput(); }
+            else if (act === 'add') createTodo();
+            else if (act === 'edit') startEdit(e.target.closest('[data-id]').dataset.id);
+            else if (act === 'edit-high') { S.editing.high = !S.editing.high; e.target.classList.toggle('active', S.editing.high); }
+            else if (act === 'save') saveEdit();
+            else if (act === 'undo') undoDelete();
+        });
+        renderComposer();
     };
 
     const setTodoFilter = f => {
@@ -315,12 +478,7 @@ export function createView(store, activity) {
             const tf = e.target.closest('.pl-todo-filter-btn');
             if (tf) setTodoFilter(tf.dataset.filter);
         });
-        [''].forEach(suffix => {
-            $('pl-todo-input' + suffix)?.addEventListener('keydown', e => {
-                if (e.key === 'Enter') createTodo(suffix);
-                if (e.key === 'Escape') hideTodoInput(suffix);
-            });
-        });
+        wireTodos();
         window.addEventListener('online', () => { if (store.dirty) store.flush(); });
         window.addEventListener('pagehide', () => { if (store.dirty) store.flush(); });
     };
@@ -328,6 +486,6 @@ export function createView(store, activity) {
     return {
         init, open, close, setTab, selectDay,
         openEventModal, closeEventModal, submitEventModal, deleteEvent,
-        toggleTodo, deleteTodo, showTodoInput, hideTodoInput, createTodo, setTodoFilter,
+        toggleTodo, deleteTodo, showTodoInput, createTodo, setTodoFilter,
     };
 }

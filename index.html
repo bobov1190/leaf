@@ -1256,18 +1256,28 @@
                             <button class="pl-btn pl-btn-primary" data-pane="tasks" onclick="Planner.showTodoInput()"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" stroke-width="2" stroke-linecap="round" /></svg>Add task</button>
                         </div>
                         <div class="pl-card-body" data-pane="events" id="pl-events-list"></div>
-                        <div class="pl-card-body" data-pane="tasks">
+                        <div class="pl-card-body" data-pane="tasks" id="pl-tasks-pane">
+                            <div class="pl-composer">
+                                <div class="pl-composer-line">
+                                    <input class="pl-input" id="pl-todo-input" placeholder="New task… e.g. call Ali tomorrow !" autocomplete="off" aria-label="New task">
+                                    <button class="pl-btn pl-btn-primary" id="pl-todo-submit" data-todo="add">Add</button>
+                                </div>
+                                <div class="pl-composer-line pl-composer-opts">
+                                    <button class="pl-chip" data-due="0">Today</button>
+                                    <button class="pl-chip" data-due="1">Tomorrow</button>
+                                    <button class="pl-chip" data-due="7">Next week</button>
+                                    <input class="pl-chip" type="date" id="pl-todo-date" aria-label="Due date">
+                                    <button class="pl-chip" id="pl-todo-high" data-todo="high">! High</button>
+                                    <span class="pl-composer-hint" id="pl-todo-hint" aria-live="polite"></span>
+                                </div>
+                            </div>
                             <div class="pl-todo-filters">
                                 <button class="pl-btn pl-btn-ghost pl-todo-filter-btn active" data-filter="all">All</button>
                                 <button class="pl-btn pl-btn-ghost pl-todo-filter-btn" data-filter="active">Active</button>
                                 <button class="pl-btn pl-btn-ghost pl-todo-filter-btn" data-filter="done">Done</button>
                             </div>
                             <div id="pl-todos-list"></div>
-                            <div class="pl-todo-add-row" id="pl-todo-add-row">
-                                <input class="pl-input" id="pl-todo-input" placeholder="New task…">
-                                <input class="pl-input" type="date" id="pl-todo-date" style="max-width:130px">
-                                <button class="pl-btn pl-btn-primary" onclick="Planner.createTodo()">Add</button>
-                            </div>
+                            <div class="pl-todo-undo" id="pl-todo-undo" hidden>Task deleted <button class="pl-chip" data-todo="undo">Undo</button></div>
                         </div>
                     </div>
                 </div>

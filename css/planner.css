@@ -464,19 +464,28 @@
 }
 .pl-todo-item:hover .pl-todo-actions { opacity: 1; }
 
-/* Add todo inline */
-.pl-todo-add-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 10px 12px;
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  align-items: center;
-  display: none;
+/* Task composer and inline editor */
+.pl-composer { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.pl-composer-line, .pl-todo-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pl-composer-line .pl-input, .pl-todo-edit .pl-input[data-edit="task"] { flex: 1; min-width: 160px; width: auto; }
+.pl-todo-edit { padding: 6px 0; }
+.pl-todo-edit .pl-input[data-edit="due"] { width: 140px; color-scheme: dark; }
+.pl-chip {
+  height: 26px; padding: 0 10px;
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 20px;
+  color: var(--text-muted); font: inherit; font-size: 11.5px; cursor: pointer; color-scheme: dark;
 }
-.pl-todo-add-row.show { display: flex; }
+.pl-chip:hover { color: var(--text-body); border-color: var(--border-med); }
+.pl-chip.active { color: var(--accent); border-color: var(--accent); }
+.pl-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pl-composer-hint { font-size: 11.5px; color: var(--text-muted); margin-left: auto; }
+#pl-todo-submit:disabled { opacity: .45; cursor: default; }
+.pl-todo-item.high .pl-todo-checkbox:not(:checked) { border-color: var(--red); }
+.pl-todo-item.high:not(.done) .pl-todo-label::before { content: "! "; color: var(--red); font-weight: 700; }
+.pl-todo-date-tag.late { color: var(--red); border-color: var(--red); }
+.pl-todo-item:focus-within .pl-todo-actions { opacity: 1; }
+.pl-todo-undo { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; color: var(--text-muted); }
+.pl-todo-undo[hidden] { display: none; }
 
 /* ── Messages ─────────────────────────────────────────────────── */
 .pl-msg-item {
