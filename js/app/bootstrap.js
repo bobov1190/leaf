@@ -70,7 +70,6 @@ const plannerHost = {
     },
 };
 
-plannerHost.getToken = () => g('getTokenLocally')?.() || '';
 const Planner = createPlanner(plannerHost);
 window.Planner = Planner;   // inline onclick="Planner.…" handlers in index.html use this
 Planner.init();

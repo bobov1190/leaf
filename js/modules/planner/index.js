@@ -11,7 +11,7 @@ import { createActivity } from './activity.js';
 
 export function createPlanner(host) {
     const store = createStore(host);
-    const view = createView(store, createActivity({ getToken: host.getToken }));
+    const view = createView(store, createActivity({ getTasks: () => store.list('todos') }));
     return {
         ...view,
         /** Pushes pending changes to the repository right now. */

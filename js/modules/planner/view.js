@@ -184,6 +184,7 @@ export function createView(store, activity) {
         renderEvents();
         renderTodos('pl-todos-list');
         renderTabs();
+        activity?.render();
     }
 
     function renderTabs() {
@@ -218,6 +219,7 @@ export function createView(store, activity) {
         S.tab = t;
         localStorage.setItem('leaf_planner_tab', t);
         renderTabs();
+        activity?.render();
     };
 
     const selectDay = (y, m, d) => {
@@ -268,7 +270,7 @@ export function createView(store, activity) {
     const deleteEvent = id => store.remove('events', id);
 
     // ── Todos ──────────────────────────────────────────────────────────────
-    const toggleTodo = id => { const t = store.find('todos', id); if (t) store.update('todos', id, { done: !t.done }); };
+    const toggleTodo = id => { const t = store.find('todos', id); if (t) store.update('todos', id, { done: !t.done, doneAt: t.done ? null : new Date().toISOString() }); };
     const deleteTodo = id => store.remove('todos', id);
 
     const showTodoInput = (suffix = '') => {
