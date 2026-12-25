@@ -103,37 +103,6 @@
 }
 .planner-view.active { display: flex; }
 
-/* Overview = 2-col grid */
-#pv-overview {
-  display: none;
-  grid-template-columns: 1fr 1fr;
-  align-items: start;
-  gap: 20px;
-}
-#pv-overview.active {
-  display: grid;
-}
-@media (max-width: 860px) {
-  #pv-overview { grid-template-columns: 1fr; }
-}
-
-/* Calendar view = single column */
-#pv-calendar {
-  display: none;
-  flex-direction: column;
-}
-#pv-calendar.active { display: flex; }
-
-/* Todo view = single column */
-#pv-todo {
-  display: none;
-  flex-direction: column;
-  max-width: 700px;
-  margin: 0 auto;
-  width: 100%;
-}
-#pv-todo.active { display: flex; }
-
 /* ── Card ────────────────────────────────────────────────────── */
 .pl-card {
   background: var(--surface);
@@ -742,3 +711,26 @@
 .pl-sync.synced  { color: #3fb950; }
 .pl-sync.saving  { color: #d29922; }
 .pl-sync.offline { color: #f85149; }
+
+/* ── Один экран: статистика и Events/Tasks слева, календарь и лента справа ── */
+#pv-overview.active { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 16px; padding: 16px; }
+#pv-overview > div { display: flex; flex-direction: column; gap: 16px; min-height: 0; height: 100%; }
+#pv-overview .pl-stats-row { margin: 0; }
+#pv-overview .pl-card { display: flex; flex-direction: column; min-height: 0; }
+#pv-overview .pl-card-body { min-height: 0; overflow-y: auto; }
+.pl-switch-card, .pl-bottom, .pl-bottom .pl-card { flex: 1; }
+.pl-bottom { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; min-height: 160px; }
+.pl-switch-card [data-pane][hidden] { display: none; }
+.pl-switch-card .pl-card-body { flex: 1; }
+.pl-seg { display: flex; gap: 2px; padding: 3px; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--r); }
+.pl-seg button { padding: 4px 14px; border: 0; border-radius: var(--r); background: none; color: var(--text-muted); font: 600 12px inherit; font-family: inherit; cursor: pointer; }
+.pl-seg button.active { background: var(--accent); color: #fff; }
+.pl-seg span { opacity: .65; margin-left: 4px; }
+.pl-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#pv-overview .pl-cal-day { aspect-ratio: auto; height: clamp(26px, 4.6vh, 38px); }
+#pv-overview .pl-day-events { max-height: 90px; overflow-y: auto; }
+@media (max-width: 860px) {
+  #pv-overview.active { grid-template-columns: 1fr; grid-template-rows: none; }
+  #pv-overview > div { height: auto; }
+  .pl-bottom { grid-template-columns: 1fr; }
+}

@@ -1229,11 +1229,6 @@
                 </svg>
                 Planner
             </div>
-            <div class="planner-nav">
-                <button class="planner-nav-btn active" data-view="overview">Overview</button>
-                <button class="planner-nav-btn" data-view="calendar">Calendar</button>
-                <button class="planner-nav-btn" data-view="todo">Tasks</button>
-            </div>
             <div class="planner-topbar-right">
                 <span class="pl-sync" id="pl-sync-status"></span>
                 <button class="planner-close-btn" onclick="Planner.close()" title="Close (Esc)">
@@ -1251,26 +1246,34 @@
                 <div>
                     <div class="pl-stats-row" id="pl-stats-row"></div>
 
-                    <div class="pl-card">
+                    <div class="pl-card pl-switch-card">
                         <div class="pl-card-header">
-                            <div class="pl-card-title">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <rect x="3" y="4" width="18" height="18" rx="2" stroke-width="1.7" />
-                                    <path d="M16 2v4M8 2v4M3 10h18" stroke-width="1.7" stroke-linecap="round" />
-                                </svg>
-                                Events
+                            <div class="pl-seg" role="tablist">
+                                <button role="tab" data-tab="events">Events <span id="pl-count-events"></span></button>
+                                <button role="tab" data-tab="tasks">Tasks <span id="pl-count-tasks"></span></button>
                             </div>
-                            <button class="pl-btn pl-btn-primary" onclick="Planner.openEventModal()">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" stroke-width="2" stroke-linecap="round" /></svg>
-                                Add event
-                            </button>
+                            <button class="pl-btn pl-btn-primary" data-pane="events" onclick="Planner.openEventModal()"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" stroke-width="2" stroke-linecap="round" /></svg>Add event</button>
+                            <button class="pl-btn pl-btn-primary" data-pane="tasks" onclick="Planner.showTodoInput()"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" stroke-width="2" stroke-linecap="round" /></svg>Add task</button>
                         </div>
-                        <div class="pl-card-body" id="pl-events-list"></div>
+                        <div class="pl-card-body" data-pane="events" id="pl-events-list"></div>
+                        <div class="pl-card-body" data-pane="tasks">
+                            <div class="pl-todo-filters">
+                                <button class="pl-btn pl-btn-ghost pl-todo-filter-btn active" data-filter="all">All</button>
+                                <button class="pl-btn pl-btn-ghost pl-todo-filter-btn" data-filter="active">Active</button>
+                                <button class="pl-btn pl-btn-ghost pl-todo-filter-btn" data-filter="done">Done</button>
+                            </div>
+                            <div id="pl-todos-list"></div>
+                            <div class="pl-todo-add-row" id="pl-todo-add-row">
+                                <input class="pl-input" id="pl-todo-input" placeholder="New task…">
+                                <input class="pl-input" type="date" id="pl-todo-date" style="max-width:130px">
+                                <button class="pl-btn pl-btn-primary" onclick="Planner.createTodo()">Add</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
                 <div>
-                    <div class="pl-card" style="margin-bottom:20px">
+                    <div class="pl-card">
                         <div class="pl-card-header">
                             <div class="pl-card-title">
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1301,7 +1304,8 @@
                         </div>
                     </div>
 
-                    <div class="pl-card" style="margin-bottom:20px">
+                    <div class="pl-bottom">
+                    <div class="pl-card">
                         <div class="pl-card-header">
                             <div class="pl-card-title">
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1324,36 +1328,6 @@
                             <div id="pl-messages-list"></div>
                         </div>
                     </div>
-
-                    <div class="pl-card" style="margin-bottom:20px">
-                        <div class="pl-card-header">
-                            <div class="pl-card-title">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path d="M9 11l3 3L22 4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                                    <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" stroke-width="1.7" stroke-linecap="round" />
-                                </svg>
-                                Tasks
-                            </div>
-                            <button class="pl-btn pl-btn-secondary" onclick="Planner.showTodoInput()">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" stroke-width="2" stroke-linecap="round" /></svg>
-                                Add
-                            </button>
-                        </div>
-                        <div class="pl-card-body">
-                            <div class="pl-todo-filters">
-                                <button class="pl-btn pl-btn-ghost pl-todo-filter-btn active" data-filter="all">All</button>
-                                <button class="pl-btn pl-btn-ghost pl-todo-filter-btn" data-filter="active">Active</button>
-                                <button class="pl-btn pl-btn-ghost pl-todo-filter-btn" data-filter="done">Done</button>
-                            </div>
-                            <div id="pl-todos-list"></div>
-                            <div class="pl-todo-add-row" id="pl-todo-add-row">
-                                <input class="pl-input" id="pl-todo-input" placeholder="New task…">
-                                <input class="pl-input" type="date" id="pl-todo-date" style="max-width:130px">
-                                <button class="pl-btn pl-btn-primary" onclick="Planner.createTodo()">Add</button>
-                            </div>
-                        </div>
-                    </div>
-
                     <div class="pl-card">
                         <div class="pl-card-header">
                             <div class="pl-card-title">
@@ -1367,76 +1341,9 @@
                         </div>
                         <div class="pl-card-body" id="pl-team-list"></div>
                     </div>
-                </div>
-            </div>
-
-            <!-- ── Calendar (full) ──────────────────────────────────── -->
-            <div class="planner-view" id="pv-calendar">
-                <div class="pl-card">
-                    <div class="pl-card-header">
-                        <div class="pl-card-title">
-                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <rect x="3" y="4" width="18" height="18" rx="2" stroke-width="1.7" />
-                                <path d="M16 2v4M8 2v4M3 10h18" stroke-width="1.7" stroke-linecap="round" />
-                            </svg>
-                            Calendar
-                        </div>
-                        <div class="pl-cal-nav">
-                            <button class="pl-btn-icon" id="pl-cal-full-prev">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                            </button>
-                            <div class="pl-cal-title" id="pl-cal-full-title"></div>
-                            <button class="pl-btn-icon" id="pl-cal-full-next">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                            </button>
-                            <button class="pl-btn pl-btn-primary" onclick="Planner.openEventModal()" style="margin-left:8px">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" stroke-width="2" stroke-linecap="round" /></svg>
-                                Add event
-                            </button>
-                        </div>
-                    </div>
-                    <div class="pl-card-body">
-                        <div class="pl-cal-full-grid" id="pl-cal-full-grid"></div>
-                        <div class="pl-day-events" id="pl-day-events-full">
-                            <div class="pl-day-events-title" id="pl-day-events-full-label"></div>
-                            <div id="pl-day-events-full-list"></div>
-                        </div>
                     </div>
                 </div>
             </div>
-
-            <!-- ── Tasks (full) ─────────────────────────────────────── -->
-            <div class="planner-view" id="pv-todo">
-                <div class="pl-card">
-                    <div class="pl-card-header">
-                        <div class="pl-card-title">
-                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path d="M9 11l3 3L22 4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                                <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" stroke-width="1.7" stroke-linecap="round" />
-                            </svg>
-                            Tasks
-                        </div>
-                        <button class="pl-btn pl-btn-primary" onclick="Planner.showTodoInput('-full')">
-                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" stroke-width="2" stroke-linecap="round" /></svg>
-                            Add task
-                        </button>
-                    </div>
-                    <div class="pl-card-body">
-                        <div class="pl-todo-filters">
-                            <button class="pl-btn pl-btn-ghost pl-todo-filter-btn active" data-filter="all">All</button>
-                            <button class="pl-btn pl-btn-ghost pl-todo-filter-btn" data-filter="active">Active</button>
-                            <button class="pl-btn pl-btn-ghost pl-todo-filter-btn" data-filter="done">Done</button>
-                        </div>
-                        <div id="pl-todos-list-full"></div>
-                        <div class="pl-todo-add-row" id="pl-todo-add-row-full">
-                            <input class="pl-input" id="pl-todo-input-full" placeholder="New task…">
-                            <input class="pl-input" type="date" id="pl-todo-date-full" style="max-width:130px">
-                            <button class="pl-btn pl-btn-primary" onclick="Planner.createTodo('-full')">Add</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
         </div>
     </div>
 

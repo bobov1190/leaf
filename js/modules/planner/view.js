@@ -6,7 +6,6 @@
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const MONTHS    = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-const DAYS_FULL = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 
 const ICONS = {
     calendar: `<rect x="3" y="4" width="18" height="18" rx="2" stroke-width="1.7"/><path d="M16 2v4M8 2v4M3 10h18" stroke-width="1.7" stroke-linecap="round"/>`,
@@ -42,7 +41,7 @@ const SYNC_LABEL = {
 
 export function createView(store) {
     const S = {
-        view: 'overview',
+        tab: localStorage.getItem('leaf_planner_tab') || 'events',
         calYear: new Date().getFullYear(),
         calMonth: new Date().getMonth(),
         selectedDay: null,
@@ -67,7 +66,7 @@ export function createView(store) {
         .map(e => new Date(e.date).getDate()));
 
     // ── Calendar ───────────────────────────────────────────────────────────
-    const renderCal = (gridId, titleId, prevId, nextId, full = false) => {
+    const renderCal = (gridId, titleId, prevId, nextId) => {
         const { calYear: y, calMonth: m } = S;
         const title = $(titleId);
         if (title) title.textContent = `${MONTHS[m]} ${y}`;
@@ -82,8 +81,6 @@ export function createView(store) {
         const total = Math.ceil((first + dim) / 7) * 7;
         let html = '';
 
-        if (full) DAYS_FULL.forEach(d => html += `<div class="pl-cal-full-weekday">${d}</div>`);
-
         for (let i = 0; i < total; i++) {
             let day, other = false;
             if (i < first) { day = prevDim - first + i + 1; other = true; }
@@ -91,21 +88,12 @@ export function createView(store) {
             else day = i - first + 1;
             const isToday = !other && day === today.getDate() && m === today.getMonth() && y === today.getFullYear();
 
-            if (full) {
-                const curY = other ? (i < first ? (m === 0 ? y - 1 : y) : (m === 11 ? y + 1 : y)) : y;
-                const curM = other ? (i < first ? (m === 0 ? 11 : m - 1) : (m === 11 ? 0 : m + 1)) : m;
-                let cls = 'pl-cal-full-day' + (other ? ' other-month' : '') + (isToday ? ' today' : '');
-                const dots = eventsForDay(curY, curM, day).slice(0, 2)
-                    .map(e => `<div class="pl-cal-full-event-dot">${esc(e.title)}</div>`).join('');
-                html += `<div class="${cls}" onclick="Planner.selectDay(${curY},${curM},${day})"><div class="pl-cal-full-num">${day}</div>${dots}</div>`;
-            } else {
-                let cls = 'pl-cal-day';
-                if (other) cls += ' other-month';
-                if (isToday) cls += ' today';
-                if (!other && S.selectedDay === day && !isToday) cls += ' selected';
-                if (!other && dotDays.has(day)) cls += ' has-event';
-                html += `<div class="${cls}" onclick="Planner.selectDay(${y},${m},${other ? -1 : day})">${day}</div>`;
-            }
+            let cls = 'pl-cal-day';
+            if (other) cls += ' other-month';
+            if (isToday) cls += ' today';
+            if (!other && S.selectedDay === day && !isToday) cls += ' selected';
+            if (!other && dotDays.has(day)) cls += ' has-event';
+            html += `<div class="${cls}" onclick="Planner.selectDay(${y},${m},${other ? -1 : day})">${day}</div>`;
         }
         grid.innerHTML = html;
 
@@ -227,14 +215,22 @@ export function createView(store) {
         renderSync();
         renderStats();
         renderCal('pl-cal-grid', 'pl-cal-title', 'pl-cal-prev', 'pl-cal-next');
-        renderCal('pl-cal-full-grid', 'pl-cal-full-title', 'pl-cal-full-prev', 'pl-cal-full-next', true);
         renderDayEvents('pl-day-events', 'pl-day-events-label', 'pl-day-events-list');
-        renderDayEvents('pl-day-events-full', 'pl-day-events-full-label', 'pl-day-events-full-list');
         renderEvents();
         renderMessages();
         renderTodos('pl-todos-list');
-        renderTodos('pl-todos-list-full');
         renderTeam();
+        renderTabs();
+    }
+
+    function renderTabs() {
+        document.querySelectorAll('.pl-seg [data-tab]').forEach(b => {
+            b.classList.toggle('active', b.dataset.tab === S.tab);
+            b.setAttribute('aria-selected', b.dataset.tab === S.tab);
+        });
+        document.querySelectorAll('.pl-switch-card [data-pane]').forEach(el => { el.hidden = el.dataset.pane !== S.tab; });
+        $('pl-count-events').textContent = events().length || '';
+        $('pl-count-tasks').textContent = todos().filter(t => !t.done).length || '';
     }
 
     store.subscribe(() => { if (isOpen()) render(); });
@@ -254,13 +250,10 @@ export function createView(store) {
         store.flush();
     };
 
-    const setView = v => {
-        S.view = v;
-        document.querySelectorAll('.planner-view').forEach(el => el.classList.remove('active'));
-        $('pv-' + v)?.classList.add('active');
-        document.querySelectorAll('.planner-nav-btn').forEach(btn => btn.classList.remove('active'));
-        document.querySelector(`.planner-nav-btn[data-view="${v}"]`)?.classList.add('active');
-        render();
+    const setTab = t => {
+        S.tab = t;
+        localStorage.setItem('leaf_planner_tab', t);
+        renderTabs();
     };
 
     const selectDay = (y, m, d) => {
@@ -375,7 +368,7 @@ export function createView(store) {
     const init = () => {
         if (wired) return;
         wired = true;
-        document.querySelectorAll('.planner-nav-btn').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
+        document.querySelectorAll('.pl-seg [data-tab]').forEach(btn => btn.addEventListener('click', () => setTab(btn.dataset.tab)));
         document.addEventListener('keydown', e => {
             if (e.key !== 'Escape' || !isOpen()) return;
             if ($('pl-event-modal')?.classList.contains('open'))   { closeEventModal(); return; }
@@ -388,7 +381,7 @@ export function createView(store) {
             const tf = e.target.closest('.pl-todo-filter-btn');
             if (tf) setTodoFilter(tf.dataset.filter);
         });
-        ['', '-full'].forEach(suffix => {
+        [''].forEach(suffix => {
             $('pl-todo-input' + suffix)?.addEventListener('keydown', e => {
                 if (e.key === 'Enter') createTodo(suffix);
                 if (e.key === 'Escape') hideTodoInput(suffix);
@@ -399,7 +392,7 @@ export function createView(store) {
     };
 
     return {
-        init, open, close, setView, selectDay,
+        init, open, close, setTab, selectDay,
         openEventModal, closeEventModal, submitEventModal, deleteEvent,
         toggleTodo, deleteTodo, showTodoInput, hideTodoInput, createTodo, setTodoFilter,
         markRead, setMsgFilter, openComposeModal, closeComposeModal, submitCompose,
