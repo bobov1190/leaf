@@ -1229,8 +1229,8 @@
                 </svg>
                 Planner
             </div>
+            <span class="pl-sync" id="pl-sync-status"></span>
             <div class="planner-topbar-right">
-                <span class="pl-sync" id="pl-sync-status"></span>
                 <button class="planner-close-btn" onclick="Planner.close()" title="Close (Esc)">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path d="M18 6 6 18M6 6l12 12" stroke-width="2" stroke-linecap="round" />
@@ -1243,85 +1243,42 @@
 
             <!-- ── Overview ─────────────────────────────────────────── -->
             <div class="planner-view active" id="pv-overview">
-                <div>
-                    <div class="pl-stats-row" id="pl-stats-row"></div>
-
-                    <div class="pl-card pl-switch-card">
-                        <div class="pl-card-header">
-                            <div class="pl-seg" role="tablist">
-                                <button role="tab" data-tab="events">Events <span id="pl-count-events"></span></button>
-                                <button role="tab" data-tab="tasks">Tasks <span id="pl-count-tasks"></span></button>
-                            </div>
-                            <button class="pl-btn pl-btn-primary" data-pane="events" onclick="Planner.openEventModal()"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" stroke-width="2" stroke-linecap="round" /></svg>Add event</button>
-                            <button class="pl-btn pl-btn-primary" data-pane="tasks" onclick="Planner.showTodoInput()"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" stroke-width="2" stroke-linecap="round" /></svg>Add task</button>
+                <main class="pl-main">
+                    <div class="pl-composer">
+                        <div class="pl-composer-line">
+                            <input class="pl-input" id="pl-todo-input" placeholder="What needs doing? e.g. call Ali tomorrow, or Contest fri 19:35" autocomplete="off" aria-label="New task or event">
+                            <button class="pl-btn pl-btn-primary" id="pl-todo-submit" data-act="add">Add</button>
                         </div>
-                        <div class="pl-card-body" data-pane="events" id="pl-events-list"></div>
-                        <div class="pl-card-body" data-pane="tasks" id="pl-tasks-pane">
-                            <div class="pl-composer">
-                                <div class="pl-composer-line">
-                                    <input class="pl-input" id="pl-todo-input" placeholder="New task… e.g. call Ali tomorrow !" autocomplete="off" aria-label="New task">
-                                    <button class="pl-btn pl-btn-primary" id="pl-todo-submit" data-todo="add">Add</button>
-                                </div>
-                                <div class="pl-composer-line pl-composer-opts">
-                                    <button class="pl-chip" data-due="0">Today</button>
-                                    <button class="pl-chip" data-due="1">Tomorrow</button>
-                                    <button class="pl-chip" data-due="7">Next week</button>
-                                    <input class="pl-chip" type="date" id="pl-todo-date" aria-label="Due date">
-                                    <button class="pl-chip" id="pl-todo-high" data-todo="high">! High</button>
-                                    <span class="pl-composer-hint" id="pl-todo-hint" aria-live="polite"></span>
-                                </div>
-                            </div>
-                            <div class="pl-todo-filters">
-                                <button class="pl-btn pl-btn-ghost pl-todo-filter-btn active" data-filter="all">All</button>
-                                <button class="pl-btn pl-btn-ghost pl-todo-filter-btn" data-filter="active">Active</button>
-                                <button class="pl-btn pl-btn-ghost pl-todo-filter-btn" data-filter="done">Done</button>
-                            </div>
-                            <div id="pl-todos-list"></div>
-                            <div class="pl-todo-undo" id="pl-todo-undo" hidden>Task deleted <button class="pl-chip" data-todo="undo">Undo</button></div>
+                        <div class="pl-composer-line">
+                            <button class="pl-chip" data-due="0">Today</button>
+                            <button class="pl-chip" data-due="1">Tomorrow</button>
+                            <input class="pl-chip" type="date" id="pl-todo-date" aria-label="Due date">
+                            <button class="pl-chip" id="pl-todo-high" data-act="high">! High</button>
+                            <button class="pl-link" data-act="new-event">Event with details</button>
+                            <span class="pl-composer-hint" id="pl-todo-hint" aria-live="polite"></span>
                         </div>
                     </div>
-                </div>
+                    <div id="pl-agenda"></div>
+                    <div class="pl-todo-undo" id="pl-todo-undo" hidden><span id="pl-undo-text"></span><button class="pl-chip" data-act="undo">Undo</button></div>
+                </main>
 
-                <div>
-                    <div class="pl-card">
-                        <div class="pl-card-header">
-                            <div class="pl-card-title">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <rect x="3" y="4" width="18" height="18" rx="2" stroke-width="1.7" />
-                                    <path d="M16 2v4M8 2v4M3 10h18" stroke-width="1.7" stroke-linecap="round" />
-                                </svg>
-                                Calendar
-                            </div>
-                            <div class="pl-cal-nav">
-                                <button class="pl-btn-icon" id="pl-cal-prev">
-                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                                </button>
-                                <div class="pl-cal-title" id="pl-cal-title"></div>
-                                <button class="pl-btn-icon" id="pl-cal-next">
-                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="pl-card-body">
-                            <div class="pl-cal-weekdays">
-                                <div>Su</div><div>Mo</div><div>Tu</div><div>We</div><div>Th</div><div>Fr</div><div>Sa</div>
-                            </div>
-                            <div class="pl-cal-grid" id="pl-cal-grid"></div>
-                            <div class="pl-day-events" id="pl-day-events">
-                                <div class="pl-day-events-title" id="pl-day-events-label"></div>
-                                <div id="pl-day-events-list"></div>
-                            </div>
-                        </div>
+                <aside class="pl-side">
+                    <div class="pl-cal-nav">
+                        <button class="pl-cal-title" id="pl-cal-title" data-act="this-month" title="Back to current month"></button>
+                        <button class="pl-btn-icon" data-act="prev-month" aria-label="Previous month"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+                        <button class="pl-btn-icon" data-act="next-month" aria-label="Next month"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
                     </div>
-                </div>
+                    <div class="pl-cal-weekdays">
+                        <div>Mo</div><div>Tu</div><div>We</div><div>Th</div><div>Fr</div><div>Sa</div><div>Su</div>
+                    </div>
+                    <div class="pl-cal-grid" id="pl-cal-grid"></div>
+                </aside>
 
-                <section class="pl-card pl-activity">
-                    <div class="pl-card-header">
-                        <div class="pl-card-title" id="pl-act-total">Completed tasks</div>
-                        <div class="pl-act-years" id="pl-act-years"></div>
-                    </div>
-                    <div class="pl-card-body" id="pl-act-body"></div>
-                </section>
+                <details class="pl-activity">
+                    <summary id="pl-act-total">Completed tasks</summary>
+                    <div class="pl-act-years" id="pl-act-years"></div>
+                    <div id="pl-act-body"></div>
+                </details>
             </div>
         </div>
     </div>

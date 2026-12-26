@@ -15,6 +15,7 @@
   display: none;
 }
 #plannerOverlay.open { display: flex; }
+#plannerOverlay { --text-muted: #80828e; }
 
 /* ── Planner topbar ──────────────────────────────────────────── */
 .planner-topbar {
@@ -721,24 +722,52 @@
 .pl-sync.saving  { color: #d29922; }
 .pl-sync.offline { color: #f85149; }
 
-/* ── Один экран: Events/Tasks и календарь сверху, год активности снизу ── */
-#pv-overview.active { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 16px; padding: 16px; overflow-y: auto; }
-#pv-overview > div { display: flex; flex-direction: column; gap: 16px; min-height: 300px; }
-#pv-overview .pl-stats-row { margin: 0; grid-template-columns: 1fr 1fr; }
-#pv-overview .pl-card { display: flex; flex-direction: column; min-height: 0; }
-#pv-overview .pl-card-body { min-height: 0; overflow-y: auto; }
-#pv-overview > div > .pl-card, .pl-switch-card .pl-card-body { flex: 1; }
-#pv-overview .pl-cal-grid { flex: 1; grid-auto-rows: minmax(26px, 1fr); }
-#pv-overview .pl-cal-day { aspect-ratio: auto; height: auto; }
-#pv-overview .pl-day-events { max-height: 90px; overflow-y: auto; }
-.pl-switch-card [data-pane][hidden] { display: none; }
-.pl-seg { display: flex; gap: 2px; padding: 3px; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--r); }
-.pl-seg button { padding: 4px 14px; border: 0; border-radius: var(--r); background: none; color: var(--text-muted); font: 600 12px inherit; font-family: inherit; cursor: pointer; }
-.pl-seg button.active { background: var(--accent); color: #fff; }
-.pl-seg span { opacity: .65; margin-left: 4px; }
-.pl-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* ── Один список по дням слева, календарь справа, активность снизу ── */
+#pv-overview.active { display: grid; grid-template-columns: minmax(0, 700px) 280px; justify-content: center; align-content: start; align-items: start; gap: 24px 40px; padding: 24px; overflow-y: auto; }
+.pl-main { min-width: 0; }
+.pl-side { position: sticky; top: 0; }
 
-.pl-activity { grid-column: 1 / -1; }
+.pl-main .pl-composer { gap: 10px; margin-bottom: 24px; }
+.pl-main #pl-todo-input { font-size: 15px; padding: 11px 14px; }
+.pl-main #pl-todo-submit { padding: 0 20px; align-self: stretch; font-size: 13px; }
+.pl-link { border: 0; background: none; padding: 2px 4px; color: var(--text-muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pl-link:hover { color: var(--text); }
+
+.pl-group { margin-bottom: 22px; }
+.pl-group header { display: flex; align-items: baseline; justify-content: space-between; padding: 0 8px 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.pl-group h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.pl-row { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 4px 8px; border-radius: var(--r); }
+.pl-row:hover, .pl-row:focus-within { background: var(--hover-bg); }
+.pl-row-lead { width: 42px; flex-shrink: 0; display: flex; }
+.pl-row-time { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent-text); }
+.pl-row-title { flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; font: inherit; font-size: 14px; color: var(--text-body); overflow-wrap: anywhere; cursor: pointer; }
+.pl-row-meta { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.pl-row-meta.late { color: var(--red); }
+.pl-row-actions { display: flex; gap: 2px; opacity: .65; }
+.pl-row:hover .pl-row-actions, .pl-row:focus-within .pl-row-actions { opacity: 1; }
+.pl-row-actions .pl-btn-icon { width: 28px; height: 28px; }
+.pl-row.done .pl-row-title { text-decoration: line-through; color: var(--text-muted); }
+.pl-row.high .pl-todo-checkbox:not(:checked) { border-color: var(--red); }
+.pl-row.high:not(.done) .pl-row-title::before { content: "! "; color: var(--red); font-weight: 700; }
+.pl-row .pl-todo-checkbox { width: 18px; height: 18px; }
+.pl-row .pl-todo-checkbox:not(:checked) { border-color: var(--text-muted); }
+.pl-row.high .pl-todo-checkbox:not(:checked) { border-color: var(--red); }
+.pl-done-toggle { display: block; margin: 0 0 8px; padding: 6px 8px; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.pl-done-toggle:hover { color: var(--text); }
+
+.pl-side .pl-cal-nav { gap: 4px; margin-bottom: 10px; }
+.pl-side .pl-cal-title { margin-right: auto; min-width: 0; border: 0; background: none; padding: 0 4px; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; }
+.pl-side .pl-cal-day { border: 0; background: none; color: var(--text-body); font-family: inherit; }
+.pl-side .pl-cal-day:hover { background: var(--hover-bg); }
+.pl-side .pl-cal-day.today { background: var(--accent); color: #fff; }
+.pl-side .pl-cal-day.other-month { color: var(--text-muted); }
+.pl-side .pl-cal-day.selected { background: var(--accent-dim); color: var(--accent-text); outline: 2px solid var(--accent); }
+.pl-side .pl-cal-day.today.selected { background: var(--accent); color: #fff; outline-offset: 2px; }
+.pl-row-title:focus-visible, .pl-link:focus-visible, .pl-done-toggle:focus-visible, .pl-side button:focus-visible, .pl-activity summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.pl-activity { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 12px; }
+.pl-activity summary { cursor: pointer; font-size: 13px; color: var(--text-muted); }
+.pl-activity .pl-act-years { margin: 10px 0; }
 .pl-act-years { display: flex; flex-wrap: wrap; gap: 4px; }
 .pl-act-years button { padding: 3px 10px; border: 0; border-radius: var(--r); background: none; color: var(--text-muted); font-family: inherit; font-size: 12px; cursor: pointer; }
 .pl-act-years button.active { background: var(--accent); color: #fff; }
@@ -756,5 +785,6 @@
 .pl-act-legend { margin-left: auto; display: flex; align-items: center; gap: 3px; }
 .pl-act-legend i { width: 11px; height: 11px; border-radius: 2px; }
 @media (max-width: 860px) {
-  #pv-overview.active { grid-template-columns: 1fr; grid-template-rows: none; }
+  #pv-overview.active { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .pl-side { position: static; }
 }
