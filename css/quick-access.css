@@ -32,6 +32,8 @@
   transition: background var(--t), border-color var(--t);
 }
 .qs-today:hover { background: var(--accent-glow); border-color: rgba(124,106,247,.5); }
+.qs-today.secondary { background: transparent; border-color: var(--border); color: var(--text-body); }
+.qs-today.secondary:hover { background: var(--hover-bg); color: var(--text); }
 .qs-today span { flex: 1; text-align: left; }
 .qs-today kbd,
 .qs-start-btn kbd,

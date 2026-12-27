@@ -62,6 +62,7 @@
     const ICON = {
         cal:  svg('M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z'),
         plus: svg('M12 4v16m8-8H4'),
+        check: svg('M9 12l2 2 4-4M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z'),
         pin:  svg('M12 17v5M9 3h6l-1 7 3 3v2H7v-2l3-3-1-7z', 12),
         chev: svg('M9 5l7 7-7 7', 10),
     };
@@ -130,7 +131,38 @@
         renderFileTree();
     }
 
+    const plannerOpen = () => !!document.getElementById('plannerOverlay')?.classList.contains('open');
+
+    function togglePlanner() {
+        if (!window.Planner) return;
+        if (plannerOpen()) window.Planner.close();
+        else window.Planner.open();
+    }
+
+    /** Planner is the home screen: open it on launch. A reload keeps it closed if you closed it. */
+    function initPlannerHome() {
+        const overlay = document.getElementById('plannerOverlay');
+        if (!overlay) return;
+        const KEEP = 'leaf_planner_open';
+        const wanted = sessionStorage.getItem(KEEP) !== '0';
+        let touched = false;
+
+        new MutationObserver(() => {
+            touched = true;
+            sessionStorage.setItem(KEEP, plannerOpen() ? '1' : '0');
+        }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+
+        if (!wanted) return;
+        let tries = 0;
+        const timer = setInterval(() => {
+            const ready = window.Planner && (window.currentActiveVault || isAnon());
+            if (touched || ++tries > 100) clearInterval(timer);
+            else if (ready) { clearInterval(timer); window.Planner.open(); }
+        }, 200);
+    }
+
     async function openToday() {
+        if (plannerOpen()) window.Planner.close();
         if (!isAnon() && !window.currentActiveVault) {
             showToast('Add a repository first 📁', 'error');
             if (typeof openVaultModal === 'function') openVaultModal();
@@ -287,8 +319,11 @@
 
         el.innerHTML = `
             <div class="qs-actions">
-                <button class="qs-today" data-qs-act="today" title="Open or create today's note (Alt+T)">
-                    ${ICON.cal}<span>Today</span><kbd>Alt+T</kbd>
+                <button class="qs-today" data-qs-act="planner" title="Planner (Alt+P)">
+                    ${ICON.check}<span>Planner</span>
+                </button>
+                <button class="qs-today secondary" data-qs-act="today" title="Open or create today's note (Alt+T)">
+                    ${ICON.cal}<span>Today</span>
                 </button>
                 <button class="qs-add" data-qs-act="new" title="New note">${ICON.plus}</button>
             </div>
@@ -316,8 +351,11 @@
             <div class="qs-start">
                 <div class="qs-start-date">${esc(dateLabel)}</div>
                 <div class="qs-start-actions">
-                    <button class="qs-start-btn primary" data-qs-act="today">
-                        ${ICON.cal}<span>${todayExists ? "Open today's note" : "Create today's note"}</span><kbd>Alt+T</kbd>
+                    <button class="qs-start-btn primary" data-qs-act="planner">
+                        ${ICON.check}<span>Planner</span><kbd>Alt+P</kbd>
+                    </button>
+                    <button class="qs-start-btn" data-qs-act="today">
+                        ${ICON.cal}<span>${todayExists ? "Today's note" : "Create today's note"}</span>
                     </button>
                     <button class="qs-start-btn" data-qs-act="new">${ICON.plus}<span>New note</span></button>
                 </div>
@@ -332,6 +370,7 @@
                     </div>` : ''}
                 <div class="qs-start-keys">
                     <span><kbd>Ctrl+K</kbd> Search</span>
+                    <span><kbd>Alt+P</kbd> Planner</span>
                     <span><kbd>Alt+T</kbd> Today</span>
                     <span><kbd>Ctrl+T</kbd> New tab</span>
                     <span><kbd>Ctrl+\\</kbd> Sidebar</span>
@@ -481,6 +520,7 @@
         const act = e.target.closest('[data-qs-act]');
         if (!act) return;
         switch (act.dataset.qsAct) {
+            case 'planner': window.Planner?.open(); break;
             case 'today': openToday(); break;
             case 'new':   newNote();   break;
             case 'toggle-recent': {
@@ -506,6 +546,12 @@
         if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyT') {
             e.preventDefault();
             openToday();
+            return;
+        }
+        // Alt+P — Planner, open / close
+        if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyP') {
+            e.preventDefault();
+            togglePlanner();
             return;
         }
         // Ctrl+\ — toggle sidebar
@@ -541,6 +587,7 @@
         });
 
         refreshStrip();
+        initPlannerHome();
     }
 
     window.LeafQuick = {
