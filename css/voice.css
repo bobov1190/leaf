@@ -23,3 +23,7 @@
 #jarvisSettings div { display: flex; gap: 8px; justify-content: flex-end; }
 #jarvisSettings button { padding: 6px 12px; border-radius: 8px; border: 1px solid #33333d; background: transparent; color: inherit; cursor: pointer; }
 #jarvisSettings button[data-a="ok"] { background: #7c6af7; border-color: #7c6af7; }
+#jarvisOrb { touch-action: none; }
+#jarvisOrb[data-state="ready"] { animation-duration: 3s; }
+#jarvisGear { position: fixed; bottom: 52px; left: calc(50% + 52px); z-index: 100000; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(124,106,247,.35); background: #18181d; color: #e8e8ee; cursor: pointer; }
+#jarvisGear[hidden] { display: none; }

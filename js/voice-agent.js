@@ -4,7 +4,7 @@
     'use strict';
     const GROQ = 'https://api.groq.com/openai/v1';
     const DEFAULT_VOICE = 'JBFqnCBsd6RMkjVDRZzb';
-    let turn = 0, rec = null, audio = null, orb, label;
+    let turn = 0, rec = null, audio = null, orb, label, gear, holding = false;
 
     const files = () => fileStructure.filter(i => i.type === 'blob').map(i => i.path);
     const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/\.(md|markdown)$/, '').replace(/[_\-./]+/g, ' ').trim();
@@ -163,49 +163,45 @@
         return /субтитр|продолжение следует|спасибо за просмотр|подпиш|amara\.org|thanks for watching/i.test(text) ? '' : text;
     }
 
-    async function listen() {
-        const my = ++turn;
-        show('listening', 'Слушаю… Alt+V — отправить');
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        if (my !== turn) return stream.getTracks().forEach(t => t.stop());
-        const ctx = new AudioContext(), an = ctx.createAnalyser();
-        ctx.createMediaStreamSource(stream).connect(an);
-        const data = new Uint8Array(an.fftSize), chunks = [], started = Date.now();
-        let spoke = 0, last = 0;
-        const r = rec = new MediaRecorder(stream);
-        r.ondataavailable = e => chunks.push(e.data);
-        const timer = setInterval(() => {
-            an.getByteTimeDomainData(data);
-            const level = Math.sqrt(data.reduce((s, v) => s + (v - 128) ** 2, 0) / data.length);
-            orb.style.scale = 1 + Math.min(level / 40, 0.4);
-            const now = Date.now();
-            if (level > 4) { spoke++; last = now; }
-            if ((spoke > 2 && now - last > 1300) || now - started > (spoke > 2 ? 30000 : 8000)) send();
-        }, 100);
-        r.onstop = async () => {
-            clearInterval(timer);
-            stream.getTracks().forEach(t => t.stop());
-            ctx.close();
-            orb.style.scale = '';
-            if (my !== turn) return;
-            if (spoke <= 2) return stop();
-            try {
-                show('thinking', 'Думаю…');
-                const text = await transcribe(new Blob(chunks, { type: r.mimeType }));
+    // Push-to-talk: recording lasts exactly while V (or the orb) is held
+    async function press() {
+        if (holding) return;
+        holding = true;
+        const my = ++turn, started = Date.now();
+        audio?.pause();                                  // interrupts a reply
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+            const off = () => stream.getTracks().forEach(t => t.stop());
+            if (my !== turn || !holding) { off(); if (my === turn) ready(); return; }
+            const chunks = [], r = rec = new MediaRecorder(stream);
+            const limit = setTimeout(release, 60000);
+            r.ondataavailable = e => chunks.push(e.data);
+            r.onstop = async () => {
+                clearTimeout(limit);
+                off();
                 if (my !== turn) return;
-                if (!text) return run();
-                if (/^(стоп|хватит|спасибо|stop)[.!]?$/i.test(text)) return stop();
-                show('thinking', text);
-                const reply = await local(text.replace(/[,.!?]/g, ' ')) ?? await ask(text);
-                if (my !== turn) return;
-                show('speaking', reply);
-                await speak(reply, my);
-                if (my === turn) run();
-            } catch (e) { fail(e, my); }
-        };
-        r.start();
+                if (Date.now() - started < 400) return ready();
+                try {
+                    show('thinking', 'Думаю…');
+                    const text = await transcribe(new Blob(chunks, { type: r.mimeType }));
+                    if (my !== turn) return;
+                    if (!text) return ready('Не расслышал. Зажми V и повтори');
+                    show('thinking', text);
+                    const reply = await local(text.replace(/[,.!?]/g, ' ')) ?? await ask(text);
+                    if (my !== turn) return;
+                    show('speaking', reply);
+                    await speak(reply, my);
+                    if (my === turn) ready(reply);
+                } catch (e) { fail(e, my); }
+            };
+            r.start();
+            show('listening', 'Слушаю… отпусти, чтобы отправить');
+        } catch (e) { holding = false; fail(e, my); }
     }
-    function send() { if (rec?.state === 'recording') rec.stop(); }
+    function release() {
+        holding = false;
+        if (rec?.state === 'recording') rec.stop();
+    }
 
     // ── Voice: ElevenLabs ──
     async function speak(text, my) {
@@ -224,39 +220,49 @@
     }
 
     // ── Orb ──
-    function show(state, text) { orb.hidden = label.hidden = false; orb.dataset.state = state; label.textContent = text; }
+    function show(state, text) { orb.hidden = label.hidden = gear.hidden = false; orb.dataset.state = state; label.textContent = text; }
     function fail(e, my) {
         if (my !== undefined && my !== turn) return;
         console.warn('[jarvis]', e.message);
         show('idle', e.message || 'Не получилось');
-        setTimeout(() => my === turn && stop(), 4000);
     }
-    const run = () => listen().catch(e => fail(e, turn));
+
+    const ready = (text = 'Зажми V и говори') => show('ready', text);
 
     function stop() {
         turn++;
-        send();
+        release();
         audio?.pause();
-        if (orb) orb.hidden = label.hidden = true;
+        if (orb) orb.hidden = label.hidden = gear.hidden = true;
     }
 
     async function toggle() {
-        if (rec?.state === 'recording' && !orb.hidden) return send();   // done talking
-        stop();                                                         // interrupt a reply
+        if (!orb.hidden) return stop();
         if (!(await getKeys('groq')).length) return settings();
-        run();
+        document.activeElement?.blur();                  // so that V is not typed into a note
+        ready();
     }
 
-    orb = Object.assign(document.createElement('button'), { id: 'jarvisOrb', title: 'Jarvis (Alt+V), правый клик — ключи', hidden: true, onclick: toggle });
-    orb.oncontextmenu = e => { e.preventDefault(); settings(); };
+    orb = Object.assign(document.createElement('button'), { id: 'jarvisOrb', title: 'Зажми и говори (или V)', hidden: true });
+    orb.onpointerdown = e => { if (e.button === 0) { orb.setPointerCapture(e.pointerId); press(); } };
+    orb.onpointerup = orb.onpointercancel = release;
+    gear = Object.assign(document.createElement('button'), { id: 'jarvisGear', title: 'Ключи', textContent: '⚙', hidden: true, onclick: settings });
     label = Object.assign(document.createElement('div'), { id: 'jarvisText', hidden: true });
-    document.body.append(label, orb);
+    document.body.append(label, orb, gear);
 
-    document.addEventListener('keydown', e => {
-        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyV' && !e.repeat) {
+    // capture phase + e.code: works before other handlers and on the Russian layout
+    window.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !orb.hidden) return stop();
+        if (e.code !== 'KeyV' || e.ctrlKey || e.metaKey) return;
+        if (e.altKey) {
             e.preventDefault();
-            if (e.shiftKey) settings(); else toggle();
-        } else if (e.key === 'Escape' && !orb.hidden) stop();
-    });
+            if (!e.repeat) e.shiftKey ? settings() : toggle();
+        } else if (!orb.hidden && !e.target.closest?.('input, textarea, select, [contenteditable="true"]')) {
+            e.preventDefault();
+            if (!e.repeat) press();
+        }
+    }, true);
+    window.addEventListener('keyup', e => { if (e.code === 'KeyV' && holding) release(); }, true);
+    window.addEventListener('blur', () => { if (holding) release(); });
     window.Jarvis = { toggle, settings };
 })();
