@@ -8,12 +8,15 @@
 import { createStore } from './store.js';
 import { createView } from './view.js';
 import { createActivity } from './activity.js';
+import { createHome } from './home.js';
 
 export function createPlanner(host) {
     const store = createStore(host);
     const view = createView(store, createActivity({ getTasks: () => store.list('todos') }));
+    const home = createHome(store, host);
     return {
         ...view,
+        init() { view.init(); home.init(); },
         /** Pushes pending changes to the repository right now. */
         sync: () => store.flush(),
         get status() { return store.status; },

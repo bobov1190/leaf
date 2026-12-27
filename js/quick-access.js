@@ -17,7 +17,7 @@
 
     const RECENT_STORED = 12;   // how many recent paths we remember
     const RECENT_SHOWN  = 5;    // how many we show in the sidebar strip
-    const START_SHOWN   = 6;    // how many we show on the start screen
+    const START_SHOWN   = 3;    // how many we show on the start screen
     const SIDEBAR_MIN   = 180;
     const SIDEBAR_MAX   = 520;
     const SIDEBAR_DEF   = 252;
@@ -139,28 +139,6 @@
         else window.Planner.open();
     }
 
-    /** Planner is the home screen: open it on launch. A reload keeps it closed if you closed it. */
-    function initPlannerHome() {
-        const overlay = document.getElementById('plannerOverlay');
-        if (!overlay) return;
-        const KEEP = 'leaf_planner_open';
-        const wanted = sessionStorage.getItem(KEEP) !== '0';
-        let touched = false;
-
-        new MutationObserver(() => {
-            touched = true;
-            sessionStorage.setItem(KEEP, plannerOpen() ? '1' : '0');
-        }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
-
-        if (!wanted) return;
-        let tries = 0;
-        const timer = setInterval(() => {
-            const ready = window.Planner && (window.currentActiveVault || isAnon());
-            if (touched || ++tries > 100) clearInterval(timer);
-            else if (ready) { clearInterval(timer); window.Planner.open(); }
-        }, 200);
-    }
-
     async function openToday() {
         if (plannerOpen()) window.Planner.close();
         if (!isAnon() && !window.currentActiveVault) {
@@ -252,6 +230,13 @@
         if (!paths.length) return;
 
         const restored = paths.map(p => ({ id: genTabId(), path: p, scrollTop: 0 }));
+        const reload = sessionStorage.getItem('leaf_session') === '1';
+        sessionStorage.setItem('leaf_session', '1');
+        if (!reload || !saved.active) {
+            setState('tabs', [tabs[0], ...restored]);
+            renderTabBar();
+            return;
+        }
         const active   = restored.find(t => t.path === saved.active) || restored[restored.length - 1];
         setState('tabs', restored);
         setState('activeTabId', active.id);
@@ -350,6 +335,7 @@
         <div class="qs-start-wrap fade-in">
             <div class="qs-start">
                 <div class="qs-start-date">${esc(dateLabel)}</div>
+                <div id="plHome"></div>
                 <div class="qs-start-actions">
                     <button class="qs-start-btn primary" data-qs-act="planner">
                         ${ICON.check}<span>Planner</span><kbd>Alt+P</kbd>
@@ -383,7 +369,12 @@
     /** Re-render the start screen if it is what's currently on screen. */
     function refreshStartScreen() {
         const ca = document.getElementById('contentArea');
-        if (ca && ca.querySelector('.qs-start')) ca.innerHTML = startScreen();
+        if (!ca || !ca.querySelector('.qs-start')) return;
+        const home = ca.querySelector('#plHome');
+        const focused = home?.contains(document.activeElement) ? document.activeElement : null;
+        ca.innerHTML = startScreen();
+        if (home) ca.querySelector('#plHome').replaceWith(home);
+        focused?.focus();
     }
 
     // ── Wrappers around core functions ────────────────────────────────────────
@@ -587,7 +578,6 @@
         });
 
         refreshStrip();
-        initPlannerHome();
     }
 
     window.LeafQuick = {

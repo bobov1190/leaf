@@ -39,6 +39,7 @@ const plannerHost = {
     localStorage: window.localStorage,
     now: () => Date.now(),
     getRepo: () => g('getActiveRepo')?.() || null,
+    isReady: () => !!(window.currentActiveVault || window.currentUser?.isAnonymous),
     toast: (msg, type) => g('showToast')?.(msg, type),
 
     async readText(path) {
