@@ -249,6 +249,7 @@
         holding = true;
         const my = ++turn, started = Date.now();
         audio?.pause();                                  // interrupts a reply
+        window.speechSynthesis?.cancel();
         try {
             const stream = await mic();
             if (my !== turn || !holding) { if (my === turn) ready(); return; }
@@ -268,7 +269,10 @@
                     let reply = await local(text.replace(/[,.!?]/g, ' ')) ?? await ask(text);
                     if (my !== turn) return;
                     show('speaking', reply);
-                    await speak(reply, my).catch(e => { reply += ' (без голоса: ' + e.message + ')'; });
+                    await speak(reply, my).catch(e => {
+                        if (my !== turn) return;
+                        reply += (sayLocal(reply) ? ' (запасной голос: ' : ' (без голоса: ') + e.message + ')';
+                    });
                     if (my === turn) ready('«' + text + '» → ' + reply);
                 } catch (e) { fail(e, my); }
             };
@@ -298,6 +302,18 @@
         URL.revokeObjectURL(url);
     }
 
+    // fallback when ElevenLabs is unreachable: a voice installed in the system
+    function sayLocal(text) {
+        const voice = window.speechSynthesis?.getVoices().find(v => v.lang.startsWith('ru') && v.localService);
+        if (!voice) return false;
+        const u = new SpeechSynthesisUtterance(text.slice(0, 400));
+        u.voice = voice; u.lang = voice.lang;
+        speechSynthesis.cancel();
+        speechSynthesis.speak(u);
+        return true;
+    }
+    window.speechSynthesis?.getVoices();
+
     // ── Orb ──
     function show(state, text) { orb.hidden = label.hidden = gear.hidden = false; orb.dataset.state = state; label.textContent = text; }
     function fail(e, my) {
@@ -312,6 +328,7 @@
         turn++;
         release();
         micOff();
+        window.speechSynthesis?.cancel();
         audio?.pause();
         if (orb) orb.hidden = label.hidden = gear.hidden = true;
     }
