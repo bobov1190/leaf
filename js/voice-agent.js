@@ -606,6 +606,7 @@
                 } catch (e) { fail(e, my); }
             };
             r.start();
+            listenLevel(stream, r);
             show('listening', 'Слушаю… отпусти, чтобы отправить');
         } catch (e) { holding = false; fail(e, my); }
     }
@@ -644,7 +645,35 @@
     window.speechSynthesis?.getVoices();
 
     // ── Orb ──
-    function show(state, text) { orb.hidden = label.hidden = gear.hidden = false; orb.dataset.state = state; label.textContent = text; }
+    function show(state, text) {
+        orb.hidden = label.hidden = gear.hidden = false;
+        orb.dataset.state = label.dataset.state = state;
+        label.textContent = text;
+        const m = String(text).match(/^«([\s\S]*?)» → ([\s\S]*?)( \((?:запасной голос|без голоса): [\s\S]*\))?$/);
+        if (!m || !label.replaceChildren) return;
+        const line = (cls, value) => Object.assign(document.createElement('span'), { className: cls, textContent: value });
+        const parts = [line('jv-said', m[1]), line('jv-reply', m[2])];
+        if (m[3]) parts.push(Object.assign(line('jv-note', m[3].includes('запасной') ? 'ElevenLabs недоступен, говорит системный голос' : 'ElevenLabs недоступен, ответ без звука'), { title: m[3].trim() }));
+        label.replaceChildren(...parts);
+    }
+    // the leaf swells with the microphone level while V is held
+    let meter = null;
+    function listenLevel(stream, r) {
+        if (!window.AudioContext) return;
+        meter ||= new AudioContext();
+        meter.resume();
+        const src = meter.createMediaStreamSource(stream), an = meter.createAnalyser();
+        an.fftSize = 256;
+        src.connect(an);
+        const data = new Uint8Array(an.fftSize);
+        (function draw() {
+            if (r.state !== 'recording') { src.disconnect(); orb.style.setProperty('--lvl', 0); return; }
+            an.getByteTimeDomainData(data);
+            const rms = Math.sqrt(data.reduce((s, v) => s + (v - 128) ** 2, 0) / data.length);
+            orb.style.setProperty('--lvl', Math.min(1, rms / 32).toFixed(2));
+            requestAnimationFrame(draw);
+        })();
+    }
     function fail(e, my) {
         if (my !== undefined && my !== turn) return;
         console.warn('[jarvis]', e.message);
@@ -677,6 +706,10 @@
     orb.onpointerup = orb.onpointercancel = release;
     gear = Object.assign(document.createElement('button'), { id: 'jarvisGear', title: 'Ключи', textContent: '⚙', hidden: true, onclick: settings });
     label = Object.assign(document.createElement('div'), { id: 'jarvisText', hidden: true });
+    orb.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><path class="jv-blade" d="M10 54C8 26 28 8 57 7C57 36 39 57 10 54Z"/>' +
+        '<path class="jv-rib" d="M5 59Q29 41 49 15"/>' +
+        ['M19 48Q17 40 19 33', 'M21 47Q31 49 39 45', 'M28 39Q26 30 29 23', 'M30 38Q40 39 48 33', 'M38 29Q37 22 41 17']
+            .map((d, i) => '<path class="jv-vein" style="--i:' + i + '" d="' + d + '"/>').join('') + '</svg>';
     document.body.append(label, orb, gear);
 
     // capture phase + e.code: works before other handlers and on the Russian layout
