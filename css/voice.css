@@ -14,6 +14,8 @@
 .jv-said, .jv-reply, .jv-note { display: block; }
 .jv-said { color: var(--text-dim); font-size: 12px; margin-bottom: 4px; }
 .jv-note { color: var(--text-dim); font-size: 11px; margin-top: 6px; }
+#jarvisMode { flex: none; height: 30px; margin-bottom: 7px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--border-med); background: transparent; color: var(--text-dim); font-size: 12px; cursor: pointer; }
+#jarvisMode[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 #jarvisGear { flex: none; align-self: flex-end; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--text-dim); font-size: 17px; cursor: pointer; }
 #jarvisGear:hover { background: var(--accent-dim); color: var(--accent-text); }
 #jarvisSettings { width: min(380px, 92vw); padding: 20px; border-radius: 14px; background: #18181d; color: #e8e8ee; border: 1px solid rgba(124,106,247,.35); }
@@ -25,3 +27,4 @@
 #jarvisSettings button { padding: 6px 12px; border-radius: 8px; border: 1px solid #33333d; background: transparent; color: inherit; cursor: pointer; }
 #jarvisSettings button[data-a="ok"] { background: #7c6af7; border-color: #7c6af7; }
 #jarvisSettings { margin: auto; }
+#jarvisSettings select { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(124,106,247,.35); background: #101014; color: #e8e8ee; }
