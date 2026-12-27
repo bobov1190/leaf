@@ -14,10 +14,10 @@ let aiAtPickerActive    = false;
 // ── API key helpers ───────────────────────────────────────────
 
 function getAiKey() {
-    return localStorage.getItem('leaf_openrouter_key') || '';
+    return window.LeafKey.get();
 }
 function saveAiKey(k) {
-    localStorage.setItem('leaf_openrouter_key', k.trim());
+    return window.LeafKey.set(k);
 }
 
 // ── Panel open/close/toggle ───────────────────────────────────
@@ -416,7 +416,7 @@ async function aiRequest({ messages, maxTokens, onDelta, signal }) {
                 if (e.name === 'AbortError') throw e;
                 lastErr = e;
                 if (e.badKey) {
-                    localStorage.removeItem('leaf_openrouter_key');
+                    window.LeafKey.set(String());
                     showAiKeyBanner();
                     throw e;
                 }
@@ -1455,7 +1455,7 @@ async function agentRequest(messages, toolChoice, signal) {
             if (!res.ok) {
                 const err = await res.json().catch(() => ({}));
                 if (res.status === 401) {
-                    localStorage.removeItem('leaf_openrouter_key');
+                    window.LeafKey.set(String());
                     showAiKeyBanner();
                     throw Object.assign(new Error('Invalid key — re-enter it above.'), { fatal: true });
                 }

@@ -1,0 +1,17 @@
+/* Jarvis voice orb (js/voice-agent.js) */
+#jarvisOrb, #jarvisText { position: fixed; left: 50%; transform: translateX(-50%); z-index: 100000; }
+#jarvisOrb[hidden], #jarvisText[hidden] { display: none; }
+#jarvisOrb {
+  bottom: 32px; width: 72px; height: 72px; border-radius: 50%; border: 0; cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #c4b8ff, #7c6af7 55%, #3b2fa8);
+  box-shadow: 0 0 32px rgba(124,106,247,.65);
+  animation: jarvis-pulse 1.6s ease-in-out infinite;
+}
+#jarvisOrb[data-state="thinking"] { animation-duration: .6s; filter: saturate(.6); }
+#jarvisOrb[data-state="speaking"] { animation-duration: .9s; filter: hue-rotate(-45deg); }
+#jarvisOrb[data-state="idle"] { animation: none; filter: grayscale(1); }
+#jarvisText {
+  bottom: 118px; max-width: min(520px, 90vw); padding: 8px 14px; border-radius: 12px;
+  background: #18181d; color: #e8e8ee; border: 1px solid rgba(124,106,247,.35); font-size: 13px; text-align: center;
+}
+@keyframes jarvis-pulse { 50% { transform: translateX(-50%) scale(1.14); box-shadow: 0 0 52px rgba(124,106,247,.9); } }

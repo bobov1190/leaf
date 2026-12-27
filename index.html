@@ -101,6 +101,7 @@
     <link rel="stylesheet" href="css/reports.css">
     <link rel="stylesheet" href="css/galaxy.css">
     <link rel="stylesheet" href="css/quick-access.css">
+    <link rel="stylesheet" href="css/voice.css">
 
     <style>
         /* ── Source / Live toggle pill ─────────────────────────────────── */
@@ -1345,6 +1346,7 @@
     <script type="module" src="js/firestore.js"></script>
     <!-- Token encryption (AES-GCM, key in IndexedDB) — must load before github.js -->
     <script src="js/token-crypto.js"></script>
+    <script src="js/key-vault.js"></script>
     <script src="js/github.js"></script>
     <script src="js/auto-setup.js"></script>
     <script src="js/filetree.js"></script>
@@ -1378,6 +1380,7 @@
 
     <!-- HTML Source/Live preview toggle -->
     <script src="js/html-preview.js"></script>
+    <script defer src="js/voice-agent.js"></script>
     
     <!-- Heavy modules (lazy-loaded on demand):
          - js/graph.js (loaded via ModuleLoader.loadGraphModule)

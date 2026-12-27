@@ -206,7 +206,7 @@ function openSettingsModal() {
     }
 
     const aiInput = document.getElementById('settingsAiKeyInput');
-    if (aiInput) aiInput.value = localStorage.getItem('leaf_openrouter_key') || '';
+    if (aiInput) aiInput.value = window.LeafKey.get();
 
     const fontSize = parseInt(localStorage.getItem('leaf_font_size') || '14');
     const fontVal = document.getElementById('settingsFontVal');
@@ -366,7 +366,7 @@ function initSettingsModal() {
         if (typeof saveAiKey === 'function') {
             await saveAiKey(val);
         } else {
-            localStorage.setItem('leaf_openrouter_key', val);
+            await window.LeafKey.set(val);
         }
         updateSettingsAiKeyStatus(val);
         if (typeof showToast === 'function') showToast('AI key saved ✓');

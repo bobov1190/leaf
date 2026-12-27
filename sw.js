@@ -7,7 +7,7 @@
 // On prod this is always false (SW caches everything for speed/offline)
 const DEV_MODE = false;
 
-const CACHE_NAME = 'leaf-v42';
+const CACHE_NAME = 'leaf-v43';
 
 // Local app files to pre-cache on install
 const PRECACHE = [
@@ -99,7 +99,7 @@ const PRECACHE = [
     '/css/reports.css',
     '/css/galaxy.css',
     '/css/quick-access.css',
-    '/js/quick-access.js'
+    '/js/quick-access.js', '/js/key-vault.js', '/js/voice-agent.js', '/css/voice.css'
 ];
 
 // â”€â”€ Install: pre-cache app shell â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
