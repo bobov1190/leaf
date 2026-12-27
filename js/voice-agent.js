@@ -70,7 +70,8 @@
         search: [/поиск|search/, () => LeafSearch.open()],
     };
     function closeViews() {
-        for (const v of [window.Planner, window.Reports, window.Galaxy]) { try { v?.close(); } catch {} }
+        for (const v of [window.Planner, window.Reports, window.Galaxy, window.LeafSearch]) { try { v?.close(); } catch {} }
+        document.getElementById('cmdOverlay')?.click();
     }
 
     const actions = {
