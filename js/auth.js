@@ -92,6 +92,8 @@ async function signOut() {
     try {
         localStorage.removeItem('github_token');
         localStorage.removeItem('github_token_enc');
+        localStorage.removeItem('leaf_voice_groq_enc');
+        localStorage.removeItem('leaf_voice_eleven_enc');
         await _signOut(auth);
         showToast('You have signed out');
     } catch (error) {

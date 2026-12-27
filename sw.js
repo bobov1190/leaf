@@ -7,7 +7,7 @@
 // On prod this is always false (SW caches everything for speed/offline)
 const DEV_MODE = false;
 
-const CACHE_NAME = 'leaf-v43';
+const CACHE_NAME = 'leaf-v44';
 
 // Local app files to pre-cache on install
 const PRECACHE = [
@@ -137,6 +137,8 @@ self.addEventListener('fetch', event => {
     if (
         url.hostname === 'api.github.com'       ||
         url.hostname === 'openrouter.ai'         ||
+        url.hostname === 'api.groq.com'          ||
+        url.hostname === 'api.elevenlabs.io'     ||
         url.hostname.includes('googleapis.com') ||
         url.hostname.includes('firebaseio.com') ||
         url.hostname.includes('firebaseapp.com') ||
