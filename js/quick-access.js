@@ -139,7 +139,9 @@
         else window.Planner.open();
     }
 
-    async function openToday() {
+    const openToday = () => openDay(new Date());
+
+    async function openDay(date) {
         if (plannerOpen()) window.Planner.close();
         if (!isAnon() && !window.currentActiveVault) {
             showToast('Add a repository first 📁', 'error');
@@ -148,7 +150,7 @@
         }
         if (window.isLoading) { showToast('Repository is still loading…', 'error'); return; }
 
-        const path = todayPath();
+        const path = todayPath(date);
         if (exists(path)) { openPath(path); return; }
 
         const body = `# ${stripName(path)}\n\n`;
@@ -582,6 +584,7 @@
 
     window.LeafQuick = {
         today: openToday,
+        day: openDay,
         todayPath,
         newNote,
         open: openPath,

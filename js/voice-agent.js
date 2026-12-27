@@ -151,6 +151,11 @@
         if (shift && !/задач|планер/.test(what)) {
             const name = dayName(shift);
             const path = files().find(p => p === name + '.md' || p.endsWith('/' + name + '.md'));
+            if (!path && shift > 0) {
+                const d = new Date(); d.setDate(d.getDate() + shift);
+                closeViews();
+                return LeafQuick.day(d).then(() => 'Создал и открыл ' + name);
+            }
             if (!path) return 'Заметки ' + name + ' нет';
             closeViews(); LeafQuick.open(path);
             return 'Открыл ' + name;
