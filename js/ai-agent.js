@@ -5,7 +5,7 @@
 //   ui.js (showToast), filetree.js (renderFileTree)
 // ═══════════════════════════════════════════════════════════════
 
-// ── Tool definitions (OpenRouter / OpenAI function-calling schema) ──────────
+// ── Tool definitions (OpenAI function-calling schema) ──────────
 
 const AGENT_TOOLS = [
     {

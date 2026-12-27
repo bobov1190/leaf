@@ -11,15 +11,6 @@ let aiInlineWidget      = null;
 let aiExtraContextFiles = [];    // [{ path, name, content }] added via @
 let aiAtPickerActive    = false;
 
-// ── API key helpers ───────────────────────────────────────────
-
-function getAiKey() {
-    return window.LeafKey.get();
-}
-function saveAiKey(k) {
-    return window.LeafKey.set(k);
-}
-
 // ── Panel open/close/toggle ───────────────────────────────────
 
 function openAiPanel() {
@@ -39,7 +30,6 @@ function openAiPanel() {
     }
 
     updateAiContextBadge();
-    if (!getAiKey()) showAiKeyBanner();
     setTimeout(() => document.getElementById('aiTextarea')?.focus(), 180);
 }
 
@@ -264,48 +254,14 @@ function selectAtFile(ta, path, query) {
     ta.focus();
 }
 
-// ── API key banner ────────────────────────────────────────────
-
-function showAiKeyBanner() {
-    const list = document.getElementById('aiMessagesList');
-    if (list.querySelector('.ai-key-banner')) return;
-
-    const banner = document.createElement('div');
-    banner.className = 'ai-key-banner';
-    banner.innerHTML =
-        `<strong style="color:var(--text)">OpenRouter key required</strong><br>` +
-        `<a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">Get a free key ↗</a>` +
-        `<div class="ai-key-input-row">` +
-          `<input class="ai-key-input" type="password" placeholder="sk-or-…" id="aiKeyInput" autocomplete="off">` +
-          `<button class="ai-key-save-btn" id="aiKeySaveBtn">Save</button>` +
-        `</div>`;
-    list.prepend(banner);
-
-    document.getElementById('aiKeySaveBtn').onclick = () => {
-        const val = document.getElementById('aiKeyInput').value.trim();
-        if (!val) return;
-        saveAiKey(val);
-        banner.remove();
-        showToast('Key saved ✓');
-    };
-    document.getElementById('aiKeyInput').onkeydown = e => {
-        if (e.key === 'Enter') document.getElementById('aiKeySaveBtn').click();
-    };
-}
-
 // ── Request layer ─────────────────────────────────────────────
 
-const AI_MODELS = [
-    'nvidia/nemotron-3-ultra-550b-a55b:free',
-    'nvidia/nemotron-3-super-120b-a12b:free',
-].filter(m => m.endsWith(':free'));
-const AI_ENDPOINT      = 'https://openrouter.ai/api/v1/chat/completions';
-const AI_MAX_TOKENS    = 8000;
-const AI_INLINE_TOKENS = 3000;
-const AI_CTX_LIMIT     = 30000;
-const AI_EXTRA_LIMIT   = 8000;
-const AI_HISTORY_LIMIT = 14;
-const AI_MAX_READ_STEPS = 4;
+const AI_MAX_TOKENS    = 1500;
+const AI_INLINE_TOKENS = 1000;
+const AI_CTX_LIMIT     = 8000;
+const AI_EXTRA_LIMIT   = 3000;
+const AI_HISTORY_LIMIT = 6;
+const AI_MAX_READ_STEPS = 3;
 const AI_STOP_SVG = '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></svg>';
 
 let aiBusy        = false;
@@ -332,30 +288,8 @@ function aiHighlight(root) {
     root.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
 }
 
-async function aiRequestOnce(model, messages, maxTokens, onDelta, signal) {
-    const res = await fetch(AI_ENDPOINT, {
-        method: 'POST',
-        signal,
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${getAiKey()}`,
-            'HTTP-Referer': window.location.origin,
-            'X-Title': 'Leaf Notes',
-        },
-        body: JSON.stringify({ model, max_tokens: maxTokens, messages, stream: !!onDelta }),
-    });
-
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        const e = new Error(err.error?.message || `HTTP ${res.status}`);
-        e.status = res.status;
-        if (res.status === 401) {
-            e.badKey = true;
-            e.message = 'Invalid key — re-enter it above.';
-        }
-        e.retryable = res.status >= 500 || res.status === 408;
-        throw e;
-    }
+async function aiRequestOnce(messages, maxTokens, onDelta, signal) {
+    const res = await window.LeafLLM.chat({ max_tokens: maxTokens, messages, stream: !!onDelta }, signal);
 
     if (!onDelta || !res.body) {
         const data = await res.json();
@@ -397,53 +331,10 @@ async function aiRequestOnce(model, messages, maxTokens, onDelta, signal) {
     return { text, finish };
 }
 
-// Tries each model in order, retries transient failures, streams when onDelta is given
 async function aiRequest({ messages, maxTokens, onDelta, signal }) {
-    let lastErr = null;
-    for (const model of AI_MODELS) {
-        for (let attempt = 0; attempt < 2; attempt++) {
-            try {
-                const out = await aiRequestOnce(model, messages, maxTokens, onDelta, signal);
-                if (!cleanReply(out.text)) {
-                    const e = new Error(out.finish === 'length'
-                        ? 'The model ran out of tokens while thinking.'
-                        : 'Empty response from the model.');
-                    e.retryable = true;
-                    throw e;
-                }
-                return out;
-            } catch (e) {
-                if (e.name === 'AbortError') throw e;
-                lastErr = e;
-                if (e.badKey) {
-                    window.LeafKey.set(String());
-                    showAiKeyBanner();
-                    throw e;
-                }
-                if (e.status === undefined && e.retryable === undefined) e.retryable = true;
-                if (!e.retryable) break;
-                await aiSleep(600 * (attempt + 1));
-            }
-        }
-    }
-    if (lastErr?.status === 429) lastErr.message = 'Free model rate limit reached — try again in a minute.';
-    throw lastErr || new Error('Request failed');
-}
-
-function setAiBusy(on) {
-    aiBusy = on;
-    const btn = document.getElementById('aiSendBtn');
-    if (!btn) return;
-    btn.disabled = false;
-    if (on) {
-        btn.dataset.idle = btn.innerHTML;
-        btn.innerHTML = AI_STOP_SVG;
-        btn.title = 'Stop';
-    } else {
-        if (btn.dataset.idle) btn.innerHTML = btn.dataset.idle;
-        delete btn.dataset.idle;
-        btn.title = '';
-    }
+    const out = await aiRequestOnce(messages, maxTokens, onDelta, signal);
+    if (!cleanReply(out.text)) throw new Error('Empty response from the model.');
+    return out;
 }
 
 // ── Styles for diff cards and streaming ───────────────────────
@@ -1182,7 +1073,6 @@ function clearAiConversation() {
     aiExtraContextFiles = [];
     document.getElementById('aiMessagesList').innerHTML = '';
     updateAiContextBadge();
-    if (!getAiKey()) showAiKeyBanner();
 }
 
 // ── Context for the model ─────────────────────────────────────
@@ -1430,48 +1320,15 @@ function buildAgentSystemPrompt() {
     p += `5. After all tools complete, reply with a SHORT confirmation (1-2 sentences).\n`;
     p += `6. If the user writes in Russian, still use tools — language does not affect tool usage.\n\n`;
     if (typeof currentFile !== 'undefined' && currentFile) p += `Currently open file: ${currentFile}\n\n`;
-    p += `Current repository structure:\n\`\`\`\n${fileList.slice(0, 4000)}\n\`\`\`\n`;
+    p += `Current repository structure:\n\`\`\`\n${fileList.slice(0, 1500)}\n\`\`\`\n`;
     return p;
 }
 
 async function agentRequest(messages, toolChoice, signal) {
-    let lastErr = null;
-    for (const model of AI_MODELS) {
-        try {
-            const res = await fetch(AI_ENDPOINT, {
-                method: 'POST',
-                signal,
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${getAiKey()}`,
-                    'HTTP-Referer': window.location.origin,
-                    'X-Title': 'Leaf Notes',
-                },
-                body: JSON.stringify({
-                    model, max_tokens: 2000, messages,
-                    tools: AGENT_TOOLS, tool_choice: toolChoice,
-                }),
-            });
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                if (res.status === 401) {
-                    window.LeafKey.set(String());
-                    showAiKeyBanner();
-                    throw Object.assign(new Error('Invalid key — re-enter it above.'), { fatal: true });
-                }
-                lastErr = new Error(err.error?.message || `HTTP ${res.status}`);
-                if (res.status === 429) lastErr.message = 'Free model rate limit reached — try again in a minute.';
-                continue;
-            }
-            const data = await res.json();
-            if (data.choices?.[0]?.message) return data;
-            lastErr = new Error('Empty response from the model.');
-        } catch (e) {
-            if (e.name === 'AbortError' || e.fatal) throw e;
-            lastErr = e;
-        }
-    }
-    throw lastErr || new Error('AI request failed.');
+    const res = await window.LeafLLM.chat({ max_tokens: 1000, messages, tools: AGENT_TOOLS, tool_choice: toolChoice }, signal);
+    const data = await res.json();
+    if (data.choices?.[0]?.message) return data;
+    throw new Error('Empty response from the model.');
 }
 
 async function runAgentTurn(turn, signal) {
@@ -1545,8 +1402,6 @@ async function sendAiMessage(ev) {
 
     const msg = ta.value.trim();
     if (!msg) return;
-
-    if (!getAiKey()) { showAiKeyBanner(); return; }
 
     ta.value = '';
     ta.style.height = 'auto';
@@ -1742,8 +1597,6 @@ function triggerInlineChat() {
     const doSend = async () => {
         const prompt = inputEl.value.trim();
         if (!prompt) return;
-
-        if (!getAiKey()) { openAiPanel(); showAiKeyBanner(); closeWidget(); return; }
 
         aiInlineAbort?.abort();
         aiInlineAbort = new AbortController();

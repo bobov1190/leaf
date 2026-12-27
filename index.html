@@ -981,49 +981,7 @@
                     <div class="settings-pane" id="settings-pane-ai">
                         <div class="settings-section-title">Provider</div>
                         <div class="settings-info-box">
-                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            Leaf uses <a href="https://openrouter.ai" target="_blank" class="settings-link-inline">OpenRouter</a> to route requests to any AI model. Get a free key at openrouter.ai/keys.
-                        </div>
-                        <div class="settings-field">
-                            <label class="settings-label">OpenRouter API Key (sk-or-…)</label>
-                            <div class="settings-input-row">
-                                <input class="settings-input" id="settingsAiKeyInput" type="password"
-                                    placeholder="sk-or-v1-xxxxxxxxxxxx" autocomplete="off">
-                                <button class="settings-eye-btn" id="settingsAiEyeBtn" title="Show/hide key">
-                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="15" height="15"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                </button>
-                            </div>
-                            <div class="settings-token-status" id="settingsAiKeyStatus"></div>
-                        </div>
-                        <div class="settings-field-actions">
-                            <a href="https://openrouter.ai/keys" target="_blank" class="settings-link">Get free API key ↗</a>
-                            <button class="settings-btn settings-btn-primary" id="settingsAiKeySaveBtn">Save key</button>
-                        </div>
-
-                        <div class="settings-section-title" style="margin-top:24px">Model</div>
-                        <div class="settings-row">
-                            <div class="settings-row-label">
-                                <div class="settings-row-name">Active model</div>
-                                <div class="settings-row-desc">Model used for all AI requests in this session</div>
-                            </div>
-                            <select class="settings-select settings-select-wide" id="settingsAiModel">
-                                <optgroup label="⚡ Fast &amp; Free">
-                                    <option value="nvidia/nemotron-3-super-120b-a12b:free">Nemotron 120B (free)</option>
-                                    <option value="google/gemma-3-27b-it:free">Gemma 3 27B (free)</option>
-                                    <option value="deepseek/deepseek-chat-v3-0324:free">DeepSeek Chat v3 (free)</option>
-                                    <option value="meta-llama/llama-4-scout:free">Llama 4 Scout (free)</option>
-                                    <option value="mistralai/mistral-7b-instruct:free">Mistral 7B (free)</option>
-                                </optgroup>
-                                <optgroup label="💎 Premium">
-                                    <option value="anthropic/claude-sonnet-4-5">Claude Sonnet 4.5</option>
-                                    <option value="anthropic/claude-opus-4">Claude Opus 4</option>
-                                    <option value="openai/gpt-4o">GPT-4o</option>
-                                    <option value="openai/gpt-4.1">GPT-4.1</option>
-                                    <option value="google/gemini-2.5-pro">Gemini 2.5 Pro</option>
-                                    <option value="deepseek/deepseek-r1">DeepSeek R1</option>
-                                    <option value="x-ai/grok-3">Grok 3</option>
-                                </optgroup>
-                            </select>
+                            Leaf работает с локальной моделью LFM3 на этом компьютере. Перед использованием запусти D:\AI\start-lfm.bat.
                         </div>
 
                         <div class="settings-section-title" style="margin-top:24px">Generation</div>
@@ -1346,7 +1304,7 @@
     <script type="module" src="js/firestore.js"></script>
     <!-- Token encryption (AES-GCM, key in IndexedDB) — must load before github.js -->
     <script src="js/token-crypto.js"></script>
-    <script src="js/key-vault.js"></script>
+    <script src="js/local-llm.js"></script>
     <script src="js/github.js"></script>
     <script src="js/auto-setup.js"></script>
     <script src="js/filetree.js"></script>

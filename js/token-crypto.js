@@ -22,9 +22,6 @@
     const TOKEN_STORAGE_KEY = 'github_token_enc';
     const TOKEN_LEGACY_KEY  = 'github_token';
 
-    const AI_KEY_STORAGE_KEY = 'leaf_openrouter_key_enc';
-    const AI_KEY_LEGACY_KEY  = 'leaf_openrouter_key';
-
     // ── IndexedDB helpers ─────────────────────────────────────────────────────
 
     function openCryptoDb() {
@@ -127,7 +124,5 @@
         decryptToken,
         TOKEN_STORAGE_KEY,
         TOKEN_LEGACY_KEY,
-        AI_KEY_STORAGE_KEY,
-        AI_KEY_LEGACY_KEY,
     };
 })();

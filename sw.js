@@ -7,7 +7,7 @@
 // On prod this is always false (SW caches everything for speed/offline)
 const DEV_MODE = false;
 
-const CACHE_NAME = 'leaf-v74';
+const CACHE_NAME = 'leaf-v75';
 
 // Local app files to pre-cache on install
 const PRECACHE = [
@@ -99,7 +99,7 @@ const PRECACHE = [
     '/css/reports.css',
     '/css/galaxy.css',
     '/css/quick-access.css',
-    '/js/quick-access.js', '/js/key-vault.js', '/js/voice-agent.js', '/css/voice.css'
+    '/js/quick-access.js', '/js/local-llm.js', '/js/voice-agent.js', '/css/voice.css'
 ];
 
 // â”€â”€ Install: pre-cache app shell â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -133,12 +133,10 @@ self.addEventListener('fetch', event => {
     const req = event.request;
     const url = new URL(req.url);
 
-    // Never intercept: GitHub API, Firebase, OpenRouter, auth flows
+    // Never intercept: GitHub API, Firebase, local LLM, auth flows
     if (
         url.hostname === 'api.github.com'       ||
-        url.hostname === 'openrouter.ai'         ||
-        url.hostname === 'api.groq.com'          ||
-        url.hostname === 'api.elevenlabs.io'     ||
+        (url.hostname === '127.0.0.1' && url.port === '8080') ||
         url.hostname.includes('googleapis.com') ||
         url.hostname.includes('firebaseio.com') ||
         url.hostname.includes('firebaseapp.com') ||

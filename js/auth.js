@@ -92,8 +92,6 @@ async function signOut() {
     try {
         localStorage.removeItem('github_token');
         localStorage.removeItem('github_token_enc');
-        localStorage.removeItem('leaf_voice_groq_enc');
-        localStorage.removeItem('leaf_voice_eleven_enc');
         await _signOut(auth);
         showToast('You have signed out');
     } catch (error) {
@@ -207,9 +205,6 @@ function openSettingsModal() {
         updateSettingsTokenStatus(token);
     }
 
-    const aiInput = document.getElementById('settingsAiKeyInput');
-    if (aiInput) aiInput.value = window.LeafKey.get();
-
     const fontSize = parseInt(localStorage.getItem('leaf_font_size') || '14');
     const fontVal = document.getElementById('settingsFontVal');
     if (fontVal) fontVal.textContent = fontSize;
@@ -254,9 +249,6 @@ function openSettingsModal() {
     if (commitStyleEl) commitStyleEl.value = localStorage.getItem('leaf_commit_style') || 'update';
 
     // ── New: AI extras ────────────────────────────────────────────────────────
-    const aiModelEl = document.getElementById('settingsAiModel');
-    if (aiModelEl) aiModelEl.value = localStorage.getItem('leaf_ai_model') || 'nvidia/nemotron-3-super-120b-a12b:free';
-
     const aiTempEl  = document.getElementById('settingsAiTemp');
     const aiTempVal = document.getElementById('settingsAiTempVal');
     if (aiTempEl) {
@@ -280,8 +272,7 @@ function openSettingsModal() {
     const aiSysEl = document.getElementById('settingsAiSystemPrompt');
     if (aiSysEl) aiSysEl.value = localStorage.getItem('leaf_ai_system_prompt') || '';
 
-    // Live-update AI key status badge
-    updateSettingsAiKeyStatus(document.getElementById('settingsAiKeyInput')?.value || '');
+
 }
 
 function closeSettingsModal() {
@@ -299,21 +290,6 @@ function updateSettingsTokenStatus(token) {
         el.className = 'settings-token-status ok';
     } else {
         el.textContent = '⚠ Token format looks unusual';
-        el.className = 'settings-token-status bad';
-    }
-}
-
-function updateSettingsAiKeyStatus(key) {
-    const el = document.getElementById('settingsAiKeyStatus');
-    if (!el) return;
-    if (!key) {
-        el.textContent = '';
-        el.className = 'settings-token-status';
-    } else if (key.startsWith('sk-or-')) {
-        el.textContent = '✓ Key format looks valid';
-        el.className = 'settings-token-status ok';
-    } else {
-        el.textContent = '⚠ Expected a key starting with sk-or-…';
         el.className = 'settings-token-status bad';
     }
 }
@@ -351,27 +327,6 @@ function initSettingsModal() {
         if (typeof updateTokenStatus === 'function') updateTokenStatus();
         updateSettingsTokenStatus(val);
         if (typeof showToast === 'function') showToast('GitHub token saved ✓');
-    });
-
-    document.getElementById('settingsAiEyeBtn')?.addEventListener('click', () => {
-        const inp = document.getElementById('settingsAiKeyInput');
-        if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
-    });
-
-    document.getElementById('settingsAiKeyInput')?.addEventListener('input', (e) => {
-        updateSettingsAiKeyStatus(e.target.value.trim());
-    });
-
-    document.getElementById('settingsAiKeySaveBtn')?.addEventListener('click', async () => {
-        const val = document.getElementById('settingsAiKeyInput')?.value.trim();
-        if (!val) return;
-        if (typeof saveAiKey === 'function') {
-            await saveAiKey(val);
-        } else {
-            await window.LeafKey.set(val);
-        }
-        updateSettingsAiKeyStatus(val);
-        if (typeof showToast === 'function') showToast('AI key saved ✓');
     });
 
     let currentFontSize = parseInt(localStorage.getItem('leaf_font_size') || '14');
@@ -429,12 +384,6 @@ function initSettingsModal() {
         localStorage.setItem('leaf_sort_order', e.target.value);
         if (typeof renderFileTree === 'function') renderFileTree();
         if (typeof showToast === 'function') showToast('Sort order updated');
-    });
-
-    // ── AI model ──────────────────────────────────────────────────────────────
-    document.getElementById('settingsAiModel')?.addEventListener('change', (e) => {
-        localStorage.setItem('leaf_ai_model', e.target.value);
-        if (typeof showToast === 'function') showToast(`Model: ${e.target.options[e.target.selectedIndex].text}`);
     });
 
     // ── AI temperature slider ─────────────────────────────────────────────────
@@ -591,4 +540,3 @@ window.openSettingsModal = openSettingsModal;
 window.closeSettingsModal = closeSettingsModal;
 window.initSettingsModal  = initSettingsModal;
 window.clearContent       = clearContent;
-window.updateSettingsAiKeyStatus = updateSettingsAiKeyStatus;
