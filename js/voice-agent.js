@@ -31,7 +31,7 @@
     function findNote(q) {
         const words = norm(q).split(/\s+/).filter(Boolean);
         if (!words.length) return null;
-        return files().filter(p => words.every(w => norm(p).includes(w)))
+        return files().filter(p => words.every(w => /^\d+$/.test(w) ? norm(p).split(' ').includes(w) : norm(p).includes(w)))
             .sort((a, b) => a.length - b.length)[0] || null;
     }
 
@@ -178,6 +178,19 @@
         if (hits.length === 1) return actions.click({ label: hits[0] });
         const exact = repoNames.find(r => squash(r) === squash(t.replace(/^(открой|покажи|найди)\s+(репозиторий\s+|репо\s+)?/, '')));
         if (exact) return actions.show_repo({ name: exact });
+        // "26-ой открой", "открой 12 октября": a day of the month, current month unless named
+        const bare = t.replace(/(^| )(открой|покажи|мне|заметку|заметка|число|числа|за)(?= |$)/g, '').trim();
+        const date = bare !== t && bare.match(/^(\d{1,2})(?: ?(?:ое|ой|го|е|ый|ий))?(?: (янв|фев|мар|апр|мая|май|июн|июл|авг|сен|окт|ноя|дек)\S*)?$/);
+        if (date && date[1] >= 1 && date[1] <= 31) {
+            const months = ['янв', 'фев', 'мар', 'апр', 'ма', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+            const two = n => String(n).padStart(2, '0');
+            const month = !date[2] ? new Date().getMonth() + 1 : /^ма[яй]/.test(date[2]) ? 5 : months.indexOf(date[2]) + 1;
+            const name = two(month) + '_' + two(date[1]) + '_' + new Date().getFullYear();
+            const path = files().find(p => p === name + '.md' || p.endsWith('/' + name + '.md'));
+            if (!path) return 'Заметки ' + name + ' нет';
+            closeViews(); LeafQuick.open(path);
+            return 'Открыл ' + name;
+        }
         const m = t.match(/^(?:открой|покажи|open|show)\s+(.+)$/);
         if (!m) return null;
         const what = m[1];
