@@ -582,6 +582,7 @@
 
     window.LeafQuick = {
         today: openToday,
+        todayPath,
         newNote,
         open: openPath,
         reveal,

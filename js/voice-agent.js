@@ -50,6 +50,30 @@
     }
 
     const actions = {
+        async append_to_note({ text, query }) {
+            const path = query ? findNote(query) : LeafQuick.todayPath();
+            if (!path) return 'Не нашёл такую заметку';
+            if (!String(text || '').trim()) return 'Не понял, что записать';
+            const dirty = typeof _leDirty !== 'undefined' && _leDirty && currentFile === path;
+            if (dirty || LeafSync.drafts.hasPendingDraft(path, null)) return 'В заметке есть несохранённые правки, сначала сохрани';
+            const url = getGithubAPI() + '/contents/' + path.split('/').map(encodeURIComponent).join('/');
+            const got = await fetch(url, { headers: authHeaders(), cache: 'no-store' });
+            if (!got.ok && got.status !== 404) return 'GitHub не отдал заметку: ' + got.status;
+            const file = got.ok ? await got.json() : null;
+            const old = file ? decodeBase64UTF8(file.content.replace(/\n/g, '')) : '# ' + path.split('/').pop().replace(/\.md$/i, '');
+            if (file && file.encoding !== 'base64') return 'Заметка слишком большая';
+            const put = await fetch(url, {
+                method: 'PUT', headers: authHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ message: 'Jarvis: append to note', sha: file?.sha,
+                    content: encodeBase64UTF8(old.trimEnd() + '\n\n' + String(text).trim() + '\n') }),
+            });
+            if (!put.ok) return 'Не получилось сохранить: ' + put.status;
+            fileCache.delete(path);
+            if (!file) await loadRepository();
+            closeViews();
+            if (currentFile === path) await loadFile(path, true); else LeafQuick.open(path);
+            return 'Записал: ' + String(text).trim();
+        },
         click({ label }) {
             const el = controls().get(label);
             if (!el) return 'Эту кнопку я не нажимаю или не вижу';
@@ -92,6 +116,7 @@
     const tools = () => [
         fn('open_view', 'Open a section', { view: { type: 'string', enum: Object.keys(VIEWS) } }),
         fn('close', 'Close the open section'),
+        fn('append_to_note', "Write text into a note. Omit query for today's note. text = what the user wants written, in their language", { text: S, query: S }),
         fn('click', 'Press a button visible on screen', { label: { type: 'string', enum: [...controls().keys()].slice(0, 40) } }),
         fn('today_note', "Open today's daily note"),
         fn('open_note', 'Open a note; query = words from its path', { query: S }),
