@@ -16,7 +16,30 @@
             .sort((a, b) => a.length - b.length)[0] || null;
     }
 
+    const tab = id => async () => {
+        Reports.open();
+        for (let i = 0; i < 20; i++) {
+            const b = document.querySelector('[data-act="tab"][data-v="' + id + '"]');
+            if (b) return b.click();
+            await new Promise(r => setTimeout(r, 100));
+        }
+    };
+    // Any visible button, except ones that destroy, publish, sign out or touch keys
+    const DANGER = /delet|remov|удал|убра|archiv|архив|privat|приват|public|публи|publish|logout|sign ?out|выйти|выход|discard|сброс|reset|token|ключ|key|save|сохран|confirm|подтверд|×|✕/i;
+    function controls() {
+        const map = new Map();
+        for (const el of document.querySelectorAll('button, [role="button"], [data-act]')) {
+            if (!el.getClientRects().length || el.disabled || el.closest('[id^="jarvis"]')) continue;
+            const label = (el.innerText || el.title || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+            const all = [label, el.title, el.id, el.className, el.dataset.act].join(' ');
+            if (label && label.length <= 40 && !DANGER.test(all)) map.set(label, el);
+        }
+        return map;
+    }
     const VIEWS = {
+        year: [/итог/, tab('year')],
+        activity: [/активност/, tab('activity')],
+        repositories: [/репозитор/, tab('repos')],
         planner: [/планер|planner|задач|таск/, () => Planner.open()],
         reports: [/репорт|отчет|report|гитхаб|github/, () => Reports.open()],
         galaxy: [/галакти|galaxy/, () => Galaxy.open()],
@@ -27,6 +50,11 @@
     }
 
     const actions = {
+        click({ label }) {
+            const el = controls().get(label);
+            if (!el) return 'Эту кнопку я не нажимаю или не вижу';
+            el.click(); return 'Нажал ' + label;
+        },
         open_view({ view }) {
             if (!VIEWS[view]) return 'Такого раздела нет';
             closeViews(); VIEWS[view][1](); return 'Открываю';
@@ -64,6 +92,7 @@
     const tools = () => [
         fn('open_view', 'Open a section', { view: { type: 'string', enum: Object.keys(VIEWS) } }),
         fn('close', 'Close the open section'),
+        fn('click', 'Press a button visible on screen', { label: { type: 'string', enum: [...controls().keys()].slice(0, 40) } }),
         fn('today_note', "Open today's daily note"),
         fn('open_note', 'Open a note; query = words from its path', { query: S }),
         ...Planner.taskTools.filter(t => t.name !== 'list_tasks')
@@ -84,7 +113,8 @@
         for (const k of await getKeys(name)) {
             const headers = new Headers(init.headers);
             headers.set(...header(k));
-            const res = await fetch(url, { ...init, headers, cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(45000) });
+            const res = await fetch(url, { ...init, headers, cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(45000) })
+                .catch(() => { throw new Error((name === 'groq' ? 'Groq' : 'ElevenLabs') + ': нет связи (сеть или блокировщик)'); });
             if (res.ok) return res;
             status = res.status;
             if (![401, 402, 403, 429].includes(status)) break;
@@ -196,10 +226,10 @@
                     if (my !== turn) return;
                     if (!text) return ready('Не расслышал. Зажми V и повтори');
                     show('thinking', text);
-                    const reply = await local(text.replace(/[,.!?]/g, ' ')) ?? await ask(text);
+                    let reply = await local(text.replace(/[,.!?]/g, ' ')) ?? await ask(text);
                     if (my !== turn) return;
                     show('speaking', reply);
-                    await speak(reply, my);
+                    await speak(reply, my).catch(e => { reply += ' (без голоса: ' + e.message + ')'; });
                     if (my === turn) ready(reply);
                 } catch (e) { fail(e, my); }
             };
