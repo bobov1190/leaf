@@ -19,6 +19,7 @@ export function runTaskTool(store, name, a = {}) {
         tasks: store.list('todos').filter(t => !t.done).map(({ id, task, due, high }) => ({ id, task, due, high })),
         events: store.list('events').filter(e => String(e.date).slice(0, 10) >= day()).map(({ title, date }) => ({ title, date })),
     };
+    if (name === 'all_tasks') return { tasks: store.list('todos').slice(-40).map(({ task, due, done }) => ({ task, due, done: !!done })) };
     if (name === 'add_task') {
         if (!a.task?.trim()) return { error: 'task is empty' };
         const t = store.add('todos', { task: a.task.trim(), due: a.due || day(), high: !!a.high, done: false });
