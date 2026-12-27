@@ -60,19 +60,23 @@
             if (!path) return 'Не нашёл такую заметку';
             if (!String(text || '').trim()) return 'Не понял, что записать';
             const dirty = typeof _leDirty !== 'undefined' && _leDirty && currentFile === path;
-            if (dirty || LeafSync.drafts.hasPendingDraft(path, null)) return 'В заметке есть несохранённые правки, сначала сохрани';
+            if (dirty) return 'В заметке есть несохранённые правки, сначала сохрани';
             const url = getGithubAPI() + '/contents/' + path.split('/').map(encodeURIComponent).join('/');
             const got = await fetch(url, { headers: authHeaders(), cache: 'no-store' });
             if (!got.ok && got.status !== 404) return 'GitHub не отдал заметку: ' + got.status;
             const file = got.ok ? await got.json() : null;
             const old = file ? decodeBase64UTF8(file.content.replace(/\n/g, '')) : '# ' + path.split('/').pop().replace(/\.md$/i, '');
             if (file && file.encoding !== 'base64') return 'Заметка слишком большая';
+            const draft = LeafSync.drafts.load(path);
+            const same = x => x.replace(/\r\n/g, '\n').trim();
+            if (draft && same(draft.content) !== same(old)) return 'В заметке есть несохранённые правки, сначала сохрани';
             const put = await fetch(url, {
                 method: 'PUT', headers: authHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ message: 'Jarvis: append to note', sha: file?.sha,
                     content: encodeBase64UTF8(old.trimEnd() + '\n\n' + String(text).trim() + '\n') }),
             });
             if (!put.ok) return 'Не получилось сохранить: ' + put.status;
+            LeafSync.drafts.clear(path);
             fileCache.delete(path);
             if (!file) await loadRepository();
             closeViews();
