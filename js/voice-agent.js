@@ -706,11 +706,10 @@
     orb.onpointerup = orb.onpointercancel = release;
     gear = Object.assign(document.createElement('button'), { id: 'jarvisGear', title: 'Ключи', textContent: '⚙', hidden: true, onclick: settings });
     label = Object.assign(document.createElement('div'), { id: 'jarvisText', hidden: true });
-    orb.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><path class="jv-blade" d="M10 54C8 26 28 8 57 7C57 36 39 57 10 54Z"/>' +
-        '<path class="jv-rib" d="M5 59Q29 41 49 15"/>' +
-        ['M19 48Q17 40 19 33', 'M21 47Q31 49 39 45', 'M28 39Q26 30 29 23', 'M30 38Q40 39 48 33', 'M38 29Q37 22 41 17']
-            .map((d, i) => '<path class="jv-vein" style="--i:' + i + '" d="' + d + '"/>').join('') + '</svg>';
-    document.body.append(label, orb, gear);
+    orb.innerHTML = [.35, .7, 1, .6, .4].map((h, i) => '<i style="--h:' + h + ';--i:' + i + '"></i>').join('');
+    const dock = Object.assign(document.createElement('div'), { id: 'jarvisDock' });
+    dock.append?.(orb, label, gear);
+    document.body.append(dock);
 
     // capture phase + e.code: works before other handlers and on the Russian layout
     window.addEventListener('keydown', e => {
