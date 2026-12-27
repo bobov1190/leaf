@@ -7,7 +7,7 @@
 // On prod this is always false (SW caches everything for speed/offline)
 const DEV_MODE = false;
 
-const CACHE_NAME = 'leaf-v49';
+const CACHE_NAME = 'leaf-v50';
 
 // Local app files to pre-cache on install
 const PRECACHE = [
@@ -107,7 +107,7 @@ self.addEventListener('install', event => {
     self.skipWaiting(); // activate immediately
     if (DEV_MODE) return; // skip precache in dev
     event.waitUntil(
-        caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE))
+        caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE.map(u => new Request(u, { cache: 'reload' }))))
     );
 });
 
