@@ -67,6 +67,7 @@ const ModuleLoader = (() => {
         // Load agent tools first so AGENT_TOOLS is defined before ai-chat.js runs
         await loadScript('js/ai-agent.js');
         await loadScript('js/ai-chat.js');
+    await loadScript('js/ai-agent-planner.js');
         loadedModules.add('ai-chat');
     }
 

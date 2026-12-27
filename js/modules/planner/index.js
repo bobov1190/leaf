@@ -9,6 +9,7 @@ import { createStore } from './store.js';
 import { createView } from './view.js';
 import { createActivity } from './activity.js';
 import { createHome } from './home.js';
+import { TASK_TOOLS, runTaskTool } from './tasks-api.js';
 
 export function createPlanner(host) {
     const store = createStore(host);
@@ -17,6 +18,13 @@ export function createPlanner(host) {
     return {
         ...view,
         init() { view.init(); home.init(); },
+        taskTools: TASK_TOOLS,
+        async runTool(name, args) {
+            await store.load();
+            const result = runTaskTool(store, name, args);
+            await store.flush();
+            return result;
+        },
         /** Pushes pending changes to the repository right now. */
         sync: () => store.flush(),
         get status() { return store.status; },
