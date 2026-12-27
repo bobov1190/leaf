@@ -300,9 +300,15 @@
                 `Tasks: ${tasks.slice(0, 1500)}\nSome notes: ${notes.join('\n').slice(0, 1500)}` },
             { role: 'user', content: text },
         ];
+        // questions about what is on screen must read the open note, not guess from its name
+        const hit = document.elementsFromPoint(innerWidth / 2, innerHeight / 2).find(n => !n.closest('[id^="jarvis"]'));
+        const looking = currentFile && !hit?.closest('.open') &&
+            /(видишь|прочитай|прочти|перескажи|что (тут|здесь)|что .*напис|(в|об?) эт(ой|у) (заметк|файл)|о чем (тут|это|заметка))/.test(norm(text)) &&
+            !/задач|таск|планер|репо/.test(norm(text));
+        let choice = looking ? { type: 'function', function: { name: 'read_note' } } : 'auto';
         const chat = model => call('groq', GROQ + '/chat/completions', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model, temperature: 0.2, reasoning_effort: 'medium', messages, tools: tools() }),
+            body: JSON.stringify({ model, temperature: 0.2, reasoning_effort: 'medium', messages, tools: tools(), tool_choice: choice }),
         });
         const done = [];
         let read = false;
@@ -312,6 +318,7 @@
                 return chat('openai/gpt-oss-20b');
             });
             const msg = (await res.json()).choices?.[0]?.message || {};
+            choice = 'auto';
             const calls = (msg.tool_calls || []).slice(0, 5);
             if (!calls.length) {
                 const answer = msg.content?.trim() || 'Не понял';
