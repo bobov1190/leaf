@@ -26,6 +26,10 @@ export function runTaskTool(store, name, a = {}) {
     }
     const t = store.find('todos', a.id);
     if (!t) return { error: 'No task with this id' };
+    if (name === 'delete_task') {
+        store.remove('todos', t.id);
+        return { message: `Deleted: ${t.task}` };
+    }
     if (name === 'complete_task') {
         store.update('todos', t.id, { done: true, doneAt: new Date().toISOString() });
         return { message: `Done: ${t.task}` };
