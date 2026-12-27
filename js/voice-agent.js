@@ -26,10 +26,15 @@
     };
     // Any visible button, except ones that destroy, publish, sign out or touch keys
     const DANGER = /delet|remov|удал|убра|archiv|архив|privat|приват|public|публи|publish|logout|sign ?out|выйти|выход|discard|сброс|reset|token|ключ|key|save|сохран|confirm|подтверд|×|✕/i;
+    function onTop(el) {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).find(n => !n.closest('[id^="jarvis"]'));
+        return !!hit && (el === hit || el.contains(hit));
+    }
     function controls() {
         const map = new Map();
         for (const el of document.querySelectorAll('button, [role="button"], [data-act]')) {
-            if (!el.getClientRects().length || el.disabled || el.closest('[id^="jarvis"]')) continue;
+            if (!el.getClientRects().length || el.disabled || el.closest('[id^="jarvis"]') || !onTop(el)) continue;
             const label = (el.innerText || el.title || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
             const all = [label, el.title, el.id, el.className, el.dataset.act].join(' ');
             if (label && label.length <= 40 && !DANGER.test(all)) map.set(label, el);
@@ -111,6 +116,9 @@
             if (/^(нет|отмена|не надо|не удаляй)/.test(t)) return 'Не удаляю';
         }
         if (/^(закрой|назад|close)( это| окно)?$/.test(t)) return actions.close();
+        const said = t.replace(/^(нажми на|нажми|кликни|переключи на)\s+/, '');
+        const hits = said.length < 5 ? [] : [...controls().keys()].filter(k => norm(k).startsWith(said));
+        if (hits.length === 1) return actions.click({ label: hits[0] });
         const m = t.match(/^(?:открой|покажи|open|show)\s+(.+)$/);
         if (!m) return null;
         const what = m[1];
