@@ -367,7 +367,7 @@
         if (e.altKey) {
             e.preventDefault();
             if (!e.repeat) e.shiftKey ? settings() : toggle();
-        } else if (!orb.hidden && !e.target.closest?.('input, textarea, select, [contenteditable="true"]')) {
+        } else if (!orb.hidden && (!e.target.closest?.('input, textarea, select, [contenteditable="true"]') || e.target.value === '')) {
             e.preventDefault();
             if (!e.repeat) press();
         }
