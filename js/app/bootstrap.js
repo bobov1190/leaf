@@ -268,4 +268,25 @@ window.Products = createProducts({
     fetch: (...args) => window.fetch(...args),
     snapshot: () => Reports.snapshot().repos,
     loadRepos: () => Reports.load(),
+    onClose: () => Hub.refresh(),
 });
+
+// -- Hub: the start screen with every feature --
+import { createHub } from '../modules/hub/index.js';
+const click = sel => document.querySelector(sel)?.click();
+const ACTIONS = {
+    today: () => click('[data-qs-act="today"]'), new: () => click('[data-qs-act="new"]'),
+    search: () => window.LeafSearch.open(), commands: () => click('#commandBtn'),
+    planner: () => window.Planner.open(), products: () => window.Products.open(), clients: () => window.Products.open('clients'),
+    reports: () => window.Reports.open(), graph: () => click('#graphBtn'), galaxy: () => window.Galaxy.open(),
+    ai: () => click('#aiPanelBtn'), upload: () => click('#uploadBtn'),
+};
+const Hub = createHub({
+    document,
+    isReady: () => plannerHost.isReady(),
+    summary: () => window.Products.summary(),
+    snapshot: () => { const s = Reports.snapshot(); return s.demo ? [] : s.repos; },
+    loadRepos: () => Reports.load(),
+    run: action => ACTIONS[action]?.(),
+});
+Hub.init();

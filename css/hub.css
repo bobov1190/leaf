@@ -1,0 +1,14 @@
+#plHome .hub { margin-bottom: 20px; display: grid; gap: 14px; }
+.hub nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; }
+.hub button { font: inherit; color: var(--text); background: none; border: 0; cursor: pointer; }
+.hub nav button { display: grid; justify-items: center; gap: 6px; padding: 14px 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; font-size: 12px; transition: transform .2s, border-color .2s; }
+.hub nav button:hover { transform: translateY(-3px); border-color: var(--accent); background: var(--accent-dim); }
+.hub nav i { font-style: normal; font-size: 20px; }
+.hub-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.hub-cards section { padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; min-width: 0; }
+.hub-cards h3 { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; }
+.hub-cards h3 button { font-size: 11px; color: var(--accent-text); }
+.hub-cards p { font-size: 12px; color: var(--text-dim); }
+.hub-cards .hub-line { display: flex; width: 100%; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 12.5px; text-align: left; }
+.hub-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-line small { color: var(--text-dim); flex-shrink: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

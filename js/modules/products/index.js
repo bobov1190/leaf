@@ -14,7 +14,7 @@ export function createProducts(host) {
     const doc = host.document;
     const store = createStore(host);
     const alive = {};
-    let root = null, tab = 'products', sel = null;
+    let root = null, tab = 'products', sel = null, drag = null;
 
     const isP = () => tab === 'products';
     const items = () => isP() ? store.list() : store.leads();
@@ -22,23 +22,24 @@ export function createProducts(host) {
     const $ = s => root.querySelector(s);
     const due = l => l.status < 4 && (!l.when || l.when <= day(host.now()));
 
-    const row = (x, title, sub, hint, bar) => `<button class="pr-row${x.id === sel ? ' active' : ''}" data-sel="${x.id}">
-<b>${esc(title)}</b><small>${esc(sub)}</small>${bar === undefined ? '' : `<i><i style="width:${bar}%"></i></i>`}${hint ? `<em>${esc(hint)}</em>` : ''}</button>`;
-    const group = (label, rows) => rows.length ? `<h4>${label} <span>${rows.length}</span></h4>${rows.join('')}` : '';
+    const card = (x, title, sub, hint, bar) => `<button class="pr-row${x.id === sel ? ' active' : ''}" draggable="true" data-sel="${x.id}">
+<b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${bar === undefined ? '' : `<i><i style="width:${bar}%"></i></i>`}${hint ? `<em>${esc(hint)}</em>` : ''}</button>`;
 
+    // a board: columns are stages, cards are dragged between them
     function listHtml() {
-        if (isP()) {
-            const repos = host.snapshot(), all = store.list().sort((a, b) => b.stage - a.stage);
-            return Object.entries(FOCUS).map(([k, label]) => group(label, all.filter(p => p.focus === k).map(p => {
-                const idle = idleDays(p, repos);
-                const hint = alive[p.id] === false ? 'демо не отвечает' : warnings(p, idle, host.now())[0];
-                return row(p, p.name, STAGES[p.stage] + (idle === null ? '' : ` · пуш ${idle} дн. назад`), hint, p.ready.length / READY.length * 100);
-            }))).join('');
-        }
-        const all = store.leads().sort((a, b) => String(a.when).localeCompare(String(b.when)));
-        const rows = f => all.filter(f).map(l => row(l, l.name || 'Без имени', LEADS[l.status] + (l.amount ? ` · ${l.amount}` : ''),
-            due(l) ? (l.when ? `написать: ${l.when}` : 'нет даты контакта') : ''));
-        return group('Пора написать', rows(due)) + group('В работе', rows(l => l.status < 4 && !due(l))) + group('Закрытые', rows(l => l.status >= 4));
+        const repos = isP() ? host.snapshot() : [];
+        const all = items().sort((a, b) => isP() ? (a.focus !== 'main') - (b.focus !== 'main') : String(a.when).localeCompare(String(b.when)));
+        const draw = x => {
+            if (!isP()) return card(x, x.name || 'Без имени', [x.amount, x.when].filter(Boolean).join(' · '), due(x) ? 'пора написать' : '');
+            const idle = idleDays(x, repos);
+            return card(x, (x.focus === 'main' ? '★ ' : '') + x.name, [x.price, idle === null ? '' : `пуш ${idle} дн. назад`].filter(Boolean).join(' · '),
+                alive[x.id] === false ? 'демо не отвечает' : x.next ? '→ ' + x.next : warnings(x, idle, host.now())[0], x.ready.length / READY.length * 100);
+        };
+        const seed = isP() && !all.length ? '<button class="pr-main" data-act="seed">Добавить мои проекты</button>' : '';
+        return (isP() ? STAGES : LEADS).map((title, i) => {
+            const col = all.filter(x => x[isP() ? 'stage' : 'status'] === i);
+            return `<div class="pr-col" data-col="${i}"><h4>${title} <span>${col.length}</span></h4>${col.map(draw).join('')}${i ? '' : seed}</div>`;
+        }).join('');
     }
 
     const input = (x, k, label, attrs = '') => `<label>${label}<input data-k="${k}" value="${esc(x[k])}" ${attrs}></label>`;
@@ -59,7 +60,7 @@ ${pills(x, 'focus', Object.entries(FOCUS))}
 ${input(x, 'note', 'Заметка', 'class="pr-big" placeholder="О чём договорились"')}
 <div class="pr-grid">${input(x, 'contact', 'Telegram, телефон или email')}<label>Продукт<select data-k="product"><option value="">не выбран</option>${store.list().map(p => `<option value="${p.id}"${p.id === x.product ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
 ${input(x, 'amount', 'Сумма', 'type="number"')}${input(x, 'when', 'Когда написать', 'type="date"')}</div>`;
-        return `<button class="pr-back" data-act="back">← К списку</button>
+        return `<button class="pr-back" data-act="back">✕ Закрыть</button>
 <input class="pr-title" data-k="name" value="${esc(x.name)}" placeholder="${isP() ? 'Название' : 'Кто'}">${body}
 <footer>${isP() ? '<button class="pr-main" data-act="review">Проверил сегодня</button>' : ''}<button class="pr-del" data-act="del">Удалить</button></footer>`;
     }
@@ -79,7 +80,7 @@ ${input(x, 'amount', 'Сумма', 'type="number"')}${input(x, 'when', 'Когд
         $('.pr-detail').innerHTML = detailHtml();
     }
 
-    const close = () => { root?.remove(); root = null; doc.removeEventListener('keydown', onKey); };
+    const close = () => { root?.remove(); root = null; host.onClose?.(); doc.removeEventListener('keydown', onKey); };
     const onKey = e => { if (e.key === 'Escape') close(); };
 
     function onClick(e) {
@@ -124,8 +125,10 @@ ${input(x, 'amount', 'Сумма', 'type="number"')}${input(x, 'when', 'Когд
     }));
 
     return {
-        async open() {
+        async summary() { await store.load(); return { products: store.list(), leads: store.leads() }; },
+        async open(view = 'products') {
             if (root) return;
+            tab = view; sel = null;
             root = doc.createElement('div');
             root.id = 'productsOverlay';
             root.innerHTML = `<div class="pr-top"><b>Products</b><nav><button data-tab="products">Продукты</button><button data-tab="clients">Клиенты</button></nav>
@@ -133,6 +136,15 @@ ${input(x, 'amount', 'Сумма', 'type="number"')}${input(x, 'when', 'Когд
 <div class="pr-body"><aside class="pr-list"></aside><section class="pr-detail"></section></div>`;
             root.addEventListener('click', onClick);
             root.addEventListener('change', onChange);
+            root.addEventListener('dragstart', e => { drag = e.target.dataset.sel; e.dataTransfer.setData('text', drag); });
+            root.addEventListener('dragover', e => { if (e.target.closest('[data-col]')) e.preventDefault(); });
+            root.addEventListener('drop', e => {
+                const col = e.target.closest('[data-col]'), x = items().find(i => i.id === drag);
+                if (!col || !x) return;
+                e.preventDefault();
+                store.put({ ...x, [isP() ? 'stage' : 'status']: +col.dataset.col });
+                render();
+            });
             doc.addEventListener('keydown', onKey);
             doc.body.appendChild(root);
             await store.load();

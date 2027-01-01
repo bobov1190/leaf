@@ -14,7 +14,7 @@ export function merge(a, b) {
 
 /** Days since the latest push among the product's repos, or null. */
 export function idleDays(p, repos) {
-    const names = (p.repos || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+    const names = (p.repos || '').toLowerCase().replace(/https?:\/\/github\.com\//g, '').replace(/\.git\b|\/(?=[\s,]|$)/g, '').split(/[\s,]+/).filter(Boolean);
     const d = repos.filter(r => names.includes(r.name.toLowerCase()) || names.includes(r.fullName.toLowerCase())).map(r => r.daysAgo);
     return d.length ? Math.floor(Math.min(...d)) : null;
 }
@@ -39,6 +39,7 @@ export function createStore(host) {
     async function push() {
         if (!repo || host.getRepo() !== repo) return;
         const remote = await host.readText(DATA_PATH);
+        if (!remote && !items.length) return;
         if (remote) items = merge(items, JSON.parse(remote.text).products || []);
         const text = JSON.stringify({ version: 1, products: items }, null, 2) + '\n';
         cache();
