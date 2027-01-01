@@ -11,7 +11,7 @@ let currentFile    = null; // currently open file path
 let currentFileSha = null; // SHA needed for GitHub PUT/DELETE
 let isLoading      = false;
 let isEditMode     = false;
-let sidebarOpen    = true;
+let sidebarOpen    = false; // closed on start, Ctrl+\ or the edge button opens it
 let showDotFiles   = localStorage.getItem('leaf_show_dot_files') === 'true'; // hidden by default
 
 // ── Apply persisted UI settings at startup ────────────────────────────────────
