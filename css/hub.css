@@ -100,3 +100,16 @@
   body:has(.qs-start.os):not(:has(#tabList .tab-item ~ .tab-item)) .tab-bar { display: none; }
   body:has(.qs-start.os) #contentArea { padding: 60px max(80px, 12vw); }
 }
+
+@media (min-width: 900px) {
+  body:has(#contentArea .le-wrap) .status-bar { display: none; }
+  body:has(#contentArea .le-wrap):not(:has(#tabList .tab-item ~ .tab-item)) .tab-bar { display: none; }
+  body:has(#contentArea .le-wrap) .content-nav { border-bottom: 0; padding: 8px 12px 0; }
+  body:has(#contentArea .le-wrap) .nav-filepath { font-size: 12px; opacity: .6; transition: opacity var(--t); }
+  body:has(#contentArea .le-wrap) .nav-right { opacity: .35; transition: opacity var(--t); }
+  body:has(#contentArea .le-wrap) .content-nav:is(:hover, :focus-within) :is(.nav-filepath, .nav-right) { opacity: 1; }
+  body:has(#contentArea .le-wrap) :is(.sidebar-toggle:not(.sidebar-open), .ai-panel-toggle:not(.active)) { opacity: 0; }
+  body:has(#contentArea .le-wrap) :is(.sidebar-toggle, .ai-panel-toggle):is(:hover, :focus-visible) { opacity: 1; }
+  #contentArea .le-wrap .CodeMirror-activeline-background { background: transparent; }
+  #contentArea .le-wrap .CodeMirror-lines { padding-top: 24px; }
+}
