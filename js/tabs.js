@@ -53,7 +53,7 @@ function openFileInTab(path, newTab = false) {
     // If the current active tab is a graph tab, always open files in a new tab
     if (!newTab) {
         const activeTab = tabs.find(t => t.id === activeTabId);
-        if (activeTab && activeTab.path === '__graph__') newTab = true;
+        if (activeTab && activeTab.path?.startsWith('__')) newTab = true;
     }
 
     if (newTab) {
@@ -106,7 +106,11 @@ function switchTab(tabId) {
     renderTabBar();
 
     const tab = tabs.find(t => t.id === tabId);
-    if (tab && tab.path === '__graph__') {
+    if (tab && viewKey(tab.path)) {
+        setState('currentFile', null);
+        setEditButtons(false);
+        document.getElementById('contentArea').innerHTML = '';
+    } else if (tab && tab.path === '__graph__') {
         // Restore graph view
         if (typeof showGraphInTab === 'function') showGraphInTab();
     } else if (tab && tab.path) {
@@ -157,6 +161,100 @@ function keepHome() {
     notifyState('tabs');
 }
 
+const VIEWS = {
+    planner: { title: 'Планер', el: 'plannerOverlay' },
+    products: { title: 'Продукты', el: 'productsOverlay' },
+    clients: { title: 'Клиенты', el: 'productsOverlay' },
+    reports: { title: 'Отчёты', el: 'reportsOverlay' },
+    galaxy: { title: 'Галактика', el: 'galaxyOverlay' },
+    ai: { title: 'AI-чат' },
+};
+let mountedView = null;
+let viewReady = false;
+
+const viewKey = path => path && VIEWS[path.slice(2, -2)] ? path.slice(2, -2) : null;
+
+function openView(key) {
+    const path = `__${key}__`;
+    let tab = tabs.find(t => t.path === path);
+    if (!tab) {
+        tab = { id: genTabId(), path, scrollTop: 0 };
+        tabs.push(tab);
+        notifyState('tabs');
+    }
+    switchTab(tab.id);
+}
+
+function registerViews() {
+    const wrap = (host, key, ...args) => {
+        const view = VIEWS[key], open = host.open, close = host.close;
+        view.open = () => open(...args);
+        view.close = close;
+        return () => openView(key);
+    };
+    const products = { open: window.Products.open, close: window.Products.close };
+    const openClients = wrap(products, 'clients', 'clients');
+    const openProducts = wrap(products, 'products');
+    window.Products.open = tab => (tab === 'clients' ? openClients : openProducts)();
+    for (const [key, name] of [['planner', 'Planner'], ['reports', 'Reports'], ['galaxy', 'Galaxy']]) {
+        window[name].open = wrap({ open: window[name].open, close: window[name].close }, key);
+    }
+    VIEWS.ai.open = async () => {
+        if (window.ModuleLoader) await ModuleLoader.loadAiChatModule();
+        if (!aiPanelOpen) toggleAiPanel();
+    };
+    VIEWS.ai.close = () => { if (typeof aiPanelOpen !== 'undefined' && aiPanelOpen) toggleAiPanel(); };
+
+    const main = document.getElementById('mainContent');
+    const place = () => {
+        const box = main.getBoundingClientRect();
+        const top = document.getElementById('tabBar').getBoundingClientRect().bottom;
+        const style = document.documentElement.style;
+        style.setProperty('--vx', box.left + 'px');
+        style.setProperty('--vy', top + 'px');
+        style.setProperty('--vw', box.width + 'px');
+        style.setProperty('--vh', (box.bottom - top) + 'px');
+    };
+    new ResizeObserver(place).observe(main);
+    addEventListener('resize', place);
+    place();
+
+    const closedInside = () => setTimeout(() => {
+        const view = VIEWS[mountedView];
+        if (!view || !viewReady || !view.el) return;
+        const el = document.getElementById(view.el);
+        const shown = el && (mountedView === 'products' || mountedView === 'clients' || el.classList.contains('open'));
+        if (!shown) closeTab(activeTabId);
+    }, 50);
+    document.addEventListener('click', closedInside, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closedInside(); }, true);
+}
+
+async function syncView() {
+    const key = viewKey(tabs.find(t => t.id === activeTabId)?.path);
+    if (key === mountedView) return;
+    const previous = VIEWS[mountedView];
+    mountedView = key;
+    viewReady = false;
+    previous?.close?.();
+    if (key) document.body.dataset.view = key;
+    else delete document.body.dataset.view;
+    if (!key) return;
+    await VIEWS[key].open?.();
+    if (mountedView === key) viewReady = true;
+}
+
+function tabTitle(tab) {
+    if (tab.home) return 'Home';
+    if (!tab.path) return 'Новая';
+    if (tab.path === '__graph__') return 'Граф';
+    const key = viewKey(tab.path);
+    if (key) return VIEWS[key].title;
+    const name = tab.path.split('/').pop().replace(/\.(md|markdown)$/i, '');
+    const date = name.match(/^(\d\d)_(\d\d)_(\d{4})$/);
+    return date ? new Date(date[3], date[1] - 1, date[2]).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : name;
+}
+
 const shownTabs = new Set();
 let shownActive = null;
 
@@ -178,18 +276,12 @@ function renderTabBar() {
     const list = document.getElementById('tabList');
     if (!list) return;
     keepHome();
+    queueMicrotask(syncView);
 
     const addBtn = document.getElementById('tabNewBtn');
 
     list.innerHTML = tabs.map(tab => {
-        let name;
-        if (tab.path === '__graph__') {
-            name = '⬡ Graph';
-        } else {
-            name = tab.path
-                ? tab.path.split('/').pop().replace(/\.(md|markdown)$/i, '')
-                : tab.home ? 'Home' : 'New tab';
-        }
+        const name = tabTitle(tab);
         const isActive = tab.id === activeTabId;
         return `
             <div class="tab-item ${isActive ? 'active' : ''} ${shownTabs.size && !shownTabs.has(tab.id) ? 'in' : ''}" data-tab="${tab.id}">

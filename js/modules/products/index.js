@@ -154,6 +154,7 @@ ${input(x, 'amount', 'Сумма', 'type="number"')}${input(x, 'when', 'Когд
 
     return {
         async summary() { await store.load(); return { products: store.list(), leads: store.leads() }; },
+        close,
         async open(view = 'products') {
             if (root) return;
             tab = view; sel = null;

@@ -217,7 +217,7 @@
 
     function saveTabs() {
         if (!tabsReady) return;
-        const paths  = tabs.filter(t => t.path && t.path !== '__graph__').map(t => t.path);
+        const paths  = tabs.filter(t => t.path && !t.path.startsWith('__')).map(t => t.path);
         const active = tabs.find(t => t.id === activeTabId);
         lsSet(KEY.tabs(), { paths, active: active ? active.path : null });
     }

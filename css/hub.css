@@ -155,3 +155,19 @@
 .pl-btn-primary { background: var(--hover-bg); color: var(--text); border: 1px solid var(--border); box-shadow: none; }
 .pl-side .pl-cal-day.selected, .pl-side .pl-cal-day.today, .pl-side .pl-cal-day.today.selected { background: var(--accent-dim); color: var(--accent-text); box-shadow: none; }
 .cmd-box { box-shadow: none; border: 1px solid var(--border-med); border-radius: 12px; }
+
+.tab-bar { background: var(--bg); border-bottom: 1px solid var(--border); padding: 0; }
+.tab-list { gap: 2px; padding: 0 12px; align-items: stretch; }
+.tab-list .tab-item, .tab-list .tab-item.active { height: 100%; min-width: 0; max-width: 200px; padding: 0 10px; border: 0; border-radius: 0; background: none; font-size: 12.5px; position: relative; }
+.tab-list .tab-item.active { color: var(--text); }
+.tab-list .tab-item.active::after { display: block; content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; top: auto; height: 2px; background: var(--accent); opacity: 1; animation: tab-line .22s cubic-bezier(.2,.8,.2,1); }
+.tab-list .tab-new-btn { align-self: center; }
+@keyframes tab-line { from { transform: scaleX(0); } }
+body[data-view] :is(#plannerOverlay, #productsOverlay, #reportsOverlay, #galaxyOverlay) { position: fixed; left: var(--vx); top: var(--vy); width: var(--vw); height: var(--vh); right: auto; bottom: auto; box-shadow: none; }
+body[data-view] :is([data-act="close"], #pl-close, .pl-close, .rp-close, [data-rp="close"], #gx-close, [data-gx="close"]) { display: none; }
+body[data-view] :is(.pr-top > b, .pr-top > nav) { display: none; }
+body[data-view] .pr-meta { margin-left: 0; margin-right: auto; }
+body[data-view="ai"] .ai-panel { position: fixed; left: var(--vx); top: var(--vy); width: var(--vw) !important; max-width: none; height: var(--vh); z-index: 400; border: 0; }
+body[data-view="ai"] .ai-panel > * { width: min(760px, 100%); margin-left: auto; margin-right: auto; }
+body[data-view] .ai-panel-toggle, body[data-view="ai"] .ai-resize-handle { display: none; }
+body[data-view] :is(.planner-close-btn, .planner-topbar-brand, .rp-brand) { display: none; }

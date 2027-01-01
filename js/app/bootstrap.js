@@ -279,8 +279,9 @@ const ACTIONS = {
     search: () => window.LeafSearch.open(), commands: () => click('#commandBtn'),
     planner: () => window.Planner.open(), products: () => window.Products.open(), clients: () => window.Products.open('clients'),
     reports: () => window.Reports.open(), graph: () => click('#graphBtn'), galaxy: () => window.Galaxy.open(),
-    ai: () => click('#aiPanelBtn'), upload: () => click('#uploadBtn'),
+    ai: () => openView('ai'), upload: () => click('#uploadBtn'),
 };
+registerViews();
 const Hub = createHub({
     document,
     isReady: () => plannerHost.isReady(),
