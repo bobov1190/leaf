@@ -92,3 +92,11 @@
   .os-focus, .os-pulse { border-left: 1px solid var(--border); }
   .os-dock { border-top: 1px solid var(--border); }
 }
+
+/* Desktop home looks like focus mode: no top bars, status bar or edge button (Ctrl+\ still opens the sidebar) */
+@media (min-width: 900px) and (min-height: 560px) {
+  body:has(.qs-start.os) :is(.content-nav, .status-bar, .sidebar-toggle, .ai-panel-toggle) { display: none; }
+  /* with two or more tabs the tab bar stays, or there is no way back to them */
+  body:has(.qs-start.os):not(:has(#tabList .tab-item ~ .tab-item)) .tab-bar { display: none; }
+  body:has(.qs-start.os) #contentArea { padding: 60px max(80px, 12vw); }
+}
