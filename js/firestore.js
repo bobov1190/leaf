@@ -42,6 +42,7 @@ async function loadUserData() {
     if (!currentUser) return;
     if (currentUser.isAnonymous) return;
 
+    await window.LeafSyncReady;
     if (typeof loadTokenToMemory === 'function') await loadTokenToMemory();
 
     // No connection: do not wait for Firestore to time out, open the vault used last time

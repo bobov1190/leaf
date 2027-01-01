@@ -1,0 +1,14 @@
+.pr-overlay { position: fixed; inset: 0; z-index: 1000; overflow: auto; background: var(--bg); color: var(--text); }
+.pr-box { max-width: 860px; margin: 0 auto; padding: 24px 16px; }
+.pr-box header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+.pr-box header h2 { margin-right: auto; }
+.pr-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.pr-card summary { cursor: pointer; display: grid; gap: 4px; }
+.pr-card summary span, .pr-card em { color: var(--text-dim); font-size: 13px; }
+.pr-bad { color: var(--red); }
+.pr-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 12px; }
+.pr-form label { display: grid; gap: 4px; font-size: 12px; color: var(--text-dim); }
+.pr-form fieldset { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; border: 0; }
+.pr-form fieldset label { display: flex; align-items: center; }
+.pr-box input:not([type=checkbox]), .pr-box select, .pr-box button { background: var(--surface2); color: var(--text); border: 1px solid var(--border-med); border-radius: 6px; padding: 7px 10px; font: inherit; }
+.pr-box button { cursor: pointer; }

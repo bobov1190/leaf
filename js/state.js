@@ -160,3 +160,5 @@ function isPPTX(path) {
 function isViewerFile(path) {
     return VIEWER_EXTS.has(getRealExt(path));
 }
+
+window.LeafSyncReady = new Promise(resolve => { window.leafSyncReady = resolve; });

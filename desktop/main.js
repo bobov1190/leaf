@@ -6,6 +6,7 @@ const { app, BrowserWindow, dialog, shell, screen } = require('electron');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 
 const PORT = 47835; // fixed on purpose: a different port would be a different origin (and an empty database)
 const ROOT = path.join(__dirname, 'app');
@@ -52,6 +53,19 @@ function startServer() {
     });
 }
 
+const LLM_EXE = 'C:\\llama.cpp\\llama-server.exe';
+const LLM_MODEL = 'D:\\AI\\LFM3-1.7B-Q5_K_M.gguf';
+let llm = null;
+
+async function startModel() {
+    if (!fs.existsSync(LLM_EXE) || !fs.existsSync(LLM_MODEL)) return;
+    const running = await fetch('http://127.0.0.1:8080/health', { signal: AbortSignal.timeout(1500) }).then(() => true, () => false);
+    if (running) return;
+    llm = spawn(LLM_EXE, ['-m', LLM_MODEL, '--alias', 'lfm3', '--host', '127.0.0.1', '--port', '8080', '-c', '16384', '-np', '1',
+        '-t', '8', '-tb', '8', '-fa', 'on', '--reasoning', 'off', '--cache-reuse', '256', '--jinja'], { stdio: 'ignore', windowsHide: true });
+    llm.on('error', () => { llm = null; });
+}
+
 // ── window position is remembered between launches ──────────────────────────
 const stateFile = () => path.join(app.getPath('userData'), 'window-state.json');
 
@@ -80,7 +94,7 @@ function saveWindowState(win) {
 // Sign-in opens a popup (Firebase / GitHub). Everything else that wants a new window goes to the browser.
 const POPUP_HOSTS = /(^|\.)(firebaseapp\.com|github\.com|google\.com|googleapis\.com|gstatic\.com)$/;
 
-function createWindow() {
+async function createWindow() {
     const state = loadWindowState();
     const win = new BrowserWindow({
         ...state,
@@ -116,6 +130,7 @@ function createWindow() {
             event.preventDefault();
         }
     });
+    await win.webContents.session.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] });
     win.loadURL(`http://localhost:${PORT}/`);
     return win;
 }
@@ -140,8 +155,10 @@ if (!app.requestSingleInstanceLock()) {
             app.quit();
             return;
         }
-        win = createWindow();
+        startModel();
+        win = await createWindow();
     });
 
     app.on('window-all-closed', () => app.quit());
+    app.on('will-quit', () => llm?.kill());
 }

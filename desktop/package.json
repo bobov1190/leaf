@@ -1,6 +1,6 @@
 {
   "name": "leaf-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Leaf: offline-first notes synced with GitHub",
   "main": "main.js",
   "private": true,

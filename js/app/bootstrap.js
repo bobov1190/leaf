@@ -45,7 +45,14 @@ const plannerHost = {
     async readText(path) {
         const url = apiUrl(path);
         if (!url) return null;
-        const res = await fetch(url, { headers: g('authHeaders')(), cache: 'no-store' });
+        let res;
+        try {
+            res = await fetch(url, { headers: g('authHeaders')(), cache: 'no-store' });
+        } catch (err) {
+            const saved = await window.LeafSync?.mirror.get(g('getActiveRepo')(), path);
+            if (saved?.base64 == null) throw err;
+            return { text: g('decodeBase64UTF8')(saved.base64), sha: saved.sha };
+        }
         if (res.status === 404) return null;
         if (!res.ok) throw httpError(res, 'read');
         const json = await res.json();
@@ -168,6 +175,7 @@ const Sync = createSync({
 });
 
 window.LeafSync = Sync;
+window.leafSyncReady?.();
 window.LeafNotes = createNotes({ parse: text => window.marked.parse(text) });
 window.OfflineQueue = { save: Sync.save, drain: Sync.drain, pendingCount: Sync.pendingCount };
 
@@ -245,9 +253,19 @@ window.Galaxy = createGalaxy({
 
 // ── Offline-first triggers: connection back, tab visible again, and a slow heartbeat ──
 const syncSoon = () => Sync.syncNow();
-window.addEventListener('online', () => { Sync.setStatus('synced'); syncSoon(); });
+window.addEventListener('online', () => { Sync.setStatus('synced'); syncSoon(); Planner.sync(); });
 window.addEventListener('offline', () => Sync.setStatus('offline'));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncSoon(); });
 setInterval(() => { if (!document.hidden && navigator.onLine) syncSoon(); }, 60_000);
 setTimeout(syncSoon, 3000);
 if (!navigator.onLine) Sync.setStatus('offline');
+
+// -- Products (registry of what is being built and sold) --
+import { createProducts } from '../modules/products/index.js';
+window.Products = createProducts({
+    ...plannerHost,
+    document,
+    fetch: (...args) => window.fetch(...args),
+    snapshot: () => Reports.snapshot().repos,
+    loadRepos: () => Reports.load(),
+});
