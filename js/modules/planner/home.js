@@ -4,7 +4,7 @@ import { parseTask } from './view.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const plus = n => { const d = new Date(); return key(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
-const fmt = (k, opts) => new Date(k + 'T00:00').toLocaleDateString('en-US', opts);
+const fmt = (k, opts) => new Date(k + 'T00:00').toLocaleDateString('ru-RU', opts);
 const label = k => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
 const LIMIT = 8;
 
@@ -43,7 +43,7 @@ export function createHome(store, { isReady, getRepo }) {
     const column = (title, rows, empty, extra = '') => `
         <section><h3>${esc(title)}${extra}</h3>
             ${rows.length ? rows.slice(0, LIMIT).join('') : `<p class="hm-empty">${empty}</p>`}
-            ${rows.length > LIMIT ? `<button class="hm-more" data-hm="open">${rows.length - LIMIT} more in Planner</button>` : ''}
+            ${rows.length > LIMIT ? `<button class="hm-more" data-hm="open">ещё ${rows.length - LIMIT} в планере</button>` : ''}
         </section>`;
 
     function renderList(root) {
@@ -59,7 +59,7 @@ export function createHome(store, { isReady, getRepo }) {
         const next = [
             ...d.events.filter(e => e.day > day).map(e => ({ day: e.day, html: event(e, label(e.day)) })),
             ...d.open.filter(t => t.due > day).map(t => ({ day: t.due, html: task(t, label(t.due), d.today) })),
-            ...d.open.filter(t => !t.due).map(t => ({ day: '9999', html: task(t, 'no date', d.today) })),
+            ...d.open.filter(t => !t.due).map(t => ({ day: '9999', html: task(t, 'без даты', d.today) })),
         ].sort((a, b) => a.day.localeCompare(b.day)).map(r => r.html);
 
         const done = d.doneOn(d.today).length;
@@ -70,21 +70,21 @@ export function createHome(store, { isReady, getRepo }) {
             const k = plus(i);
             const n = d.open.filter(t => t.due && (i ? t.due === k : t.due <= k)).length + d.events.filter(e => e.day === k).length;
             return `<button data-hm="day" data-day="${k}" class="${k === day ? 'on' : ''}" aria-pressed="${k === day}">
-                <span>${i ? fmt(k, { weekday: 'short' }) : 'Today'}</span><strong>${+k.slice(8)}</strong><em>${n || ''}</em></button>`;
+                <span>${i ? fmt(k, { weekday: 'short' }) : 'Сег.'}</span><strong>${+k.slice(8)}</strong><em>${n || ''}</em></button>`;
         }).join('');
 
         root.querySelector('.hm-top').innerHTML = `
             <div class="hm-progress">
-                <span>${total ? (left ? `${done} of ${total} done, ${left} to go` : 'All done for today 🎉') : 'A clear day. What matters most?'}</span>
+                <span>${total ? (left ? `Сделано ${done} из ${total}, осталось ${left}` : 'На сегодня всё сделано 🎉') : 'Свободный день. Что самое важное?'}</span>
                 <progress max="${total || 1}" value="${done}"></progress>
             </div>
             <div class="hm-week">${week}</div>`;
-        root.querySelector('.hm-add input').placeholder = `New task for ${isToday ? 'today' : label(day)}… (tomorrow, fri, 19:30, !)`;
+        root.querySelector('.hm-add input').placeholder = `Задача на ${isToday ? 'сегодня' : label(day)}… (tomorrow, fri, 19:30, !)`;
         root.querySelector('.hm-cols').innerHTML =
-            column(isToday ? 'Today' : label(day), onDay, 'Nothing here yet. Type a task above.',
-                isToday && d.overdue.length ? `<button class="hm-more" data-hm="catchup">Move ${d.overdue.length} overdue to today</button>` : '') +
-            column('Next', next, 'Nothing planned yet.') +
-            (removed ? `<p class="hm-undo">Task deleted <button class="hm-more" data-hm="undo">Undo</button></p>` : '');
+            column(isToday ? 'Сегодня' : label(day), onDay, 'Пока пусто. Впиши задачу выше.',
+                isToday && d.overdue.length ? `<button class="hm-more" data-hm="catchup">Перенести просроченные (${d.overdue.length}) на сегодня</button>` : '') +
+            column('Дальше', next, 'Планов пока нет.') +
+            (removed ? `<p class="hm-undo">Задача удалена <button class="hm-more" data-hm="undo">Вернуть</button></p>` : '');
     }
 
     function badge() {
@@ -140,7 +140,6 @@ export function createHome(store, { isReady, getRepo }) {
             if (el && el.dataset.hm !== 'toggle') act(el.dataset.hm, el.dataset.id, el.dataset.day);
         });
         renderList(root);
-        if (matchMedia('(pointer: fine)').matches) input.focus();
     }
 
     function refresh() {

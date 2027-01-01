@@ -17,7 +17,7 @@
 
     const RECENT_STORED = 12;   // how many recent paths we remember
     const RECENT_SHOWN  = 5;    // how many we show in the sidebar strip
-    const START_SHOWN   = 3;    // how many we show on the start screen
+    const START_SHOWN   = 6;    // how many we show on the start screen
     const SIDEBAR_MIN   = 180;
     const SIDEBAR_MAX   = 520;
     const SIDEBAR_DEF   = 252;
@@ -330,32 +330,24 @@
     function startScreen() {
         const { pinned, recent } = visibleLists();
         const list = [...pinned, ...recent].slice(0, START_SHOWN);
-        const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-        const todayExists = exists(todayPath());
-
         return `
         <div class="qs-start-wrap fade-in">
-            <div class="qs-start">
-                <div class="qs-start-date">${esc(dateLabel)}</div>
-                <div id="plHome"></div>
-                <div class="qs-start-actions">
-                    <button class="qs-start-btn primary" data-qs-act="planner">
-                        ${ICON.check}<span>Planner</span><kbd>Alt+P</kbd>
-                    </button>
-                    <button class="qs-start-btn" data-qs-act="today">
-                        ${ICON.cal}<span>${todayExists ? "Today's note" : "Create today's note"}</span>
-                    </button>
-                    <button class="qs-start-btn" data-qs-act="new">${ICON.plus}<span>New note</span></button>
+            <div class="qs-start os">
+                <header class="os-hero"></header>
+                <div class="os-grid">
+                    <section class="os-tile os-tasks"><h3>Задачи</h3><div id="plHome"></div></section>
+                    <section class="os-tile os-recent">
+                        <h3>Продолжить</h3>
+                        <div class="qs-start-list">
+                            ${list.map(p => `
+                                <div class="qs-start-item" data-qs-open="${esc(p)}" title="${esc(p)}">
+                                    <span class="qs-name">${esc(stripName(p))}</span>
+                                    <span class="qs-dir">${esc(p.split('/').slice(0, -1).join(' / '))}</span>
+                                </div>`).join('') || '<p class="os-note">Здесь появятся последние файлы</p>'}
+                        </div>
+                    </section>
                 </div>
-                ${list.length ? `
-                    <div class="qs-start-label">Continue where you left off</div>
-                    <div class="qs-start-list">
-                        ${list.map(p => `
-                            <div class="qs-start-item" data-qs-open="${esc(p)}" title="${esc(p)}">
-                                <span class="qs-name">${esc(stripName(p))}</span>
-                                <span class="qs-dir">${esc(p.split('/').slice(0, -1).join(' / '))}</span>
-                            </div>`).join('')}
-                    </div>` : ''}
+                <nav class="os-dock"></nav>
                 <div class="qs-start-keys">
                     <span><kbd>Ctrl+K</kbd> Search</span>
                     <span><kbd>Alt+P</kbd> Planner</span>
@@ -372,10 +364,10 @@
     function refreshStartScreen() {
         const ca = document.getElementById('contentArea');
         if (!ca || !ca.querySelector('.qs-start')) return;
-        const home = ca.querySelector('#plHome');
-        const focused = home?.contains(document.activeElement) ? document.activeElement : null;
+        const kept = ['#plHome', '.os-hero'].map(s => [s, ca.querySelector(s)]).filter(([, el]) => el);
+        const focused = kept.some(([, el]) => el.contains(document.activeElement)) ? document.activeElement : null;
         ca.innerHTML = startScreen();
-        if (home) ca.querySelector('#plHome').replaceWith(home);
+        kept.forEach(([s, el]) => ca.querySelector(s).replaceWith(el));
         focused?.focus();
     }
 

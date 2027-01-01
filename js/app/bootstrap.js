@@ -288,5 +288,32 @@ const Hub = createHub({
     snapshot: () => { const s = Reports.snapshot(); return s.demo ? [] : s.repos; },
     loadRepos: () => Reports.load(),
     run: action => ACTIONS[action]?.(),
+    files: () => searchHost.listPaths(),
+    openFile: path => window.LeafQuick.open(path),
+    addTask(text) {
+        // same parser and storage as typing into the task field
+        const input = document.querySelector('#plHome .hm-add input');
+        if (!input) return;
+        input.value = text;
+        input.form.requestSubmit();
+    },
+    searchText(query) {
+        window.LeafSearch.open();
+        const input = document.getElementById('searchInput');
+        input.value = query;
+        input.dispatchEvent(new Event('input'));
+    },
+    askAI(query) {
+        const panel = document.getElementById('aiPanel');
+        const box = panel?.getBoundingClientRect();
+        if (!box || box.width < 50 || box.left >= window.innerWidth) click('#aiPanelBtn');
+        // the chat is loaded lazily on first open: put the question in, the user presses Enter
+        setTimeout(() => {
+            const field = document.getElementById('aiTextarea');
+            if (!field) return;
+            field.value = query;
+            field.focus();
+        }, 400);
+    },
 });
 Hub.init();

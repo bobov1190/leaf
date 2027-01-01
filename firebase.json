@@ -6,7 +6,7 @@
       "**/.*",
       "**/.*/**",
       "**/node_modules/**",
-      "desktop/**", "mcp/**"
+      "desktop/**", "mcp/**", "*.bat"
     ],
     "rewrites": [
       {
