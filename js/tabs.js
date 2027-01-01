@@ -40,6 +40,8 @@ function createNewTab() {
  * @param {boolean} newTab  — true to force a new tab (Ctrl+click / middle-click)
  */
 function openFileInTab(path, newTab = false) {
+    if (!path) { switchTab(tabs[0].id); return; }
+
     // Persist draft of the current file before navigating away
     if (currentFile && typeof AS !== 'undefined' && typeof leGetContent === 'function') {
         const content = leGetContent();
@@ -117,7 +119,7 @@ function switchTab(tabId) {
 
 function closeTab(tabId) {
     const idx = tabs.findIndex(t => t.id === tabId);
-    if (idx === -1) return;
+    if (idx === -1 || tabs[idx].home) return;
     tabs.splice(idx, 1);
     notifyState('tabs');
 
@@ -132,9 +134,33 @@ function closeTab(tabId) {
 
 // ── Render ────────────────────────────────────────────────────────────────────
 
+function keepHome() {
+    let home = tabs.find(t => t.home);
+    if (!home) {
+        home = tabs.find(t => !t.path) || { id: genTabId(), path: null, scrollTop: 0 };
+        home.home = true;
+    }
+    if (tabs[0] !== home) {
+        const i = tabs.indexOf(home);
+        if (i > 0) tabs.splice(i, 1);
+        tabs.unshift(home);
+    }
+    if (!home.path) return;
+    const path = home.path;
+    home.path = null;
+    let tab = tabs.find(t => t.path === path);
+    if (!tab) {
+        tab = { id: genTabId(), path, scrollTop: 0 };
+        tabs.push(tab);
+    }
+    if (activeTabId === home.id) setState('activeTabId', tab.id);
+    notifyState('tabs');
+}
+
 function renderTabBar() {
     const list = document.getElementById('tabList');
     if (!list) return;
+    keepHome();
 
     const addBtn = document.getElementById('tabNewBtn');
 
@@ -145,13 +171,13 @@ function renderTabBar() {
         } else {
             name = tab.path
                 ? tab.path.split('/').pop().replace(/\.(md|markdown)$/i, '')
-                : 'New tab';
+                : tab.home ? 'Home' : 'New tab';
         }
         const isActive = tab.id === activeTabId;
         return `
             <div class="tab-item ${isActive ? 'active' : ''}" data-tab="${tab.id}">
                 <span class="tab-title">${escapeHtml(name)}</span>
-                <button class="tab-close" data-tab="${tab.id}" title="Close (Ctrl+W)">×</button>
+                ${tab.home ? '' : `<button class="tab-close" data-tab="${tab.id}" title="Close (Ctrl+W)">×</button>`}
             </div>`;
     }).join('');
 
