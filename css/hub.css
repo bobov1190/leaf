@@ -77,3 +77,36 @@
   .os-cmd kbd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .os-dock i { transition: none; } }
+
+/* The editor paddings of .content-body must not apply to the start screen */
+.content-body:has(.qs-start.os) { padding: 0; }
+
+/* Desktop: the whole start screen fits the window, long lists scroll inside their tile */
+@media (min-width: 900px) and (min-height: 560px) {
+  .qs-start-wrap:has(.os) { height: 100%; min-height: 0; padding: 14px 18px; align-items: stretch; }
+  .qs-start.os { display: flex; flex-direction: column; gap: 12px; min-height: 0; max-width: 1400px; }
+  .os-hero { width: 100%; max-width: none; margin: 0; z-index: 5; }
+  .os-hero::before, .os-hero > p, .os-hero h1 { display: none; }
+  .os-cmd { border-radius: 14px; box-shadow: none; }
+  .os-cmd input { height: 44px; font-size: 14px; }
+  .os-results:not(:empty) { position: absolute; left: 0; right: 0; top: 100%; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+  .os-grid { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .os-tile { overflow-y: auto; padding: 14px; border-radius: 16px; }
+  .os-tile h3 { margin-bottom: 8px; }
+  .os-tasks { grid-area: 1 / 1 / 3 / 2; }
+  .os-focus { grid-area: 1 / 2; }
+  .os-sales { grid-area: 1 / 3; }
+  .os-pulse { grid-area: 2 / 2; }
+  .os-recent { grid-area: 2 / 3; }
+  .os-tasks .hm-progress { margin-bottom: 10px; }
+  .os-tasks .hm-week { gap: 4px; margin-bottom: 10px; }
+  .os-tasks .hm-week button { padding: 4px 0; border-radius: 10px; }
+  .os-tasks .hm-week em { height: 12px; line-height: 12px; }
+  .os-tasks .hm-add input { height: 38px; margin-bottom: 12px; font-size: 13px; }
+  .os-tasks .hm-cols { grid-template-columns: 1fr; gap: 12px; }
+  .os-recent .qs-start-item { padding: 4px 6px; }
+  .os-dock { grid-template-columns: repeat(12, minmax(0, 1fr)); margin: 0; }
+  .os .os-dock button { gap: 4px; padding: 0; font-size: 10.5px; white-space: nowrap; }
+  .os-dock i { width: 38px; height: 38px; border-radius: 12px; font-size: 17px; }
+  .os .qs-start-keys { display: none; }
+}

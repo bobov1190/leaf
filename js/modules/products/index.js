@@ -1,6 +1,6 @@
 // modules/products — what each product is, who may buy it, what to do next.
 //   createProducts(host)  host: planner-style file port + { document, snapshot(), loadRepos() }
-import { createStore, STAGES, FOCUS, READY, idleDays, warnings } from './store.js';
+import { createStore, STAGES, FOCUS, READY, idleDays } from './store.js';
 
 const LEADS = ['Новый', 'Написал', 'Обсуждаем', 'Отправил цену', 'Оплачено', 'Отказ'];
 const SEED = [['Yuppi', 'yuppinews yuppinewsletter'], ['YNews', 'mobile-ynews desktop-ynews newsfetcher kunuzparser'],
@@ -14,7 +14,7 @@ export function createProducts(host) {
     const doc = host.document;
     const store = createStore(host);
     const alive = {};
-    let root = null, tab = 'products', sel = null, drag = null;
+    let root = null, tab = 'products', sel = null, filter = -1;
 
     const isP = () => tab === 'products';
     const items = () => isP() ? store.list() : store.leads();
@@ -22,24 +22,30 @@ export function createProducts(host) {
     const $ = s => root.querySelector(s);
     const due = l => l.status < 4 && (!l.when || l.when <= day(host.now()));
 
-    const card = (x, title, sub, hint, bar) => `<button class="pr-row${x.id === sel ? ' active' : ''}" draggable="true" data-sel="${x.id}">
-<b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${bar === undefined ? '' : `<i><i style="width:${bar}%"></i></i>`}${hint ? `<em>${esc(hint)}</em>` : ''}</button>`;
-
-    // a board: columns are stages, cards are dragged between them
+    // one grid of cards: stage and next step are edited right on the card
     function listHtml() {
         const repos = isP() ? host.snapshot() : [];
-        const all = items().sort((a, b) => isP() ? (a.focus !== 'main') - (b.focus !== 'main') : String(a.when).localeCompare(String(b.when)));
+        const names = isP() ? STAGES : LEADS, key = isP() ? 'stage' : 'status';
+        const all = items().sort((a, b) => isP()
+            ? (b.focus === 'main') - (a.focus === 'main') || b.stage - a.stage || (idleDays(a, repos) ?? 1e9) - (idleDays(b, repos) ?? 1e9)
+            : String(a.when).localeCompare(String(b.when)));
+        const chips = [[-1, 'Все', all.length], ...names.map((n, i) => [i, n, all.filter(x => x[key] === i).length])]
+            .map(([i, n, count]) => `<button data-filter="${i}" class="${i === filter ? 'on' : ''}">${n} <span>${count}</span></button>`).join('');
         const draw = x => {
-            if (!isP()) return card(x, x.name || 'Без имени', [x.amount, x.when].filter(Boolean).join(' · '), due(x) ? 'пора написать' : '');
-            const idle = idleDays(x, repos);
-            return card(x, (x.focus === 'main' ? '★ ' : '') + x.name, [x.price, idle === null ? '' : `пуш ${idle} дн. назад`].filter(Boolean).join(' · '),
-                alive[x.id] === false ? 'демо не отвечает' : x.next ? '→ ' + x.next : warnings(x, idle, host.now())[0], x.ready.length / READY.length * 100);
+            const select = `<select data-q="${key}" aria-label="Этап">${names.map((n, i) => `<option value="${i}"${x[key] === i ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+            const line = (k, text) => `<input class="pr-next" data-q="${k}" value="${esc(x[k])}" placeholder="${text}" aria-label="${text}">`;
+            if (!isP()) return `<article class="pr-card${due(x) ? ' due' : ''}" data-id="${x.id}">
+<header><button class="pr-name" data-sel="${x.id}">${esc(x.name || 'Без имени')}</button>${select}</header>${line('note', 'О чём договорились')}
+<footer><span>${esc(x.amount || 'без суммы')}</span><span>${due(x) ? 'пора написать' : esc(x.when)}</span></footer></article>`;
+            const idle = idleDays(x, repos), main = x.focus === 'main';
+            return `<article class="pr-card${main ? ' main' : ''}" data-id="${x.id}">
+<header><button class="pr-star" data-star="${x.id}" title="В фокусе" aria-pressed="${main}">${main ? '★' : '☆'}</button><button class="pr-name" data-sel="${x.id}">${esc(x.name)}</button>${select}</header>
+${line('next', 'Следующий шаг…')}
+<footer><span>${esc(x.price || 'нет цены')}</span><span>${alive[x.id] === false ? 'демо не отвечает' : idle === null ? 'нет репо' : idle ? `пуш ${idle} дн. назад` : 'пуш сегодня'}</span><span title="Готовность к продаже">${x.ready.length}/${READY.length}</span></footer>
+<i><i style="width:${x.ready.length / READY.length * 100}%"></i></i></article>`;
         };
         const seed = isP() && !all.length ? '<button class="pr-main" data-act="seed">Добавить мои проекты</button>' : '';
-        return (isP() ? STAGES : LEADS).map((title, i) => {
-            const col = all.filter(x => x[isP() ? 'stage' : 'status'] === i);
-            return `<div class="pr-col" data-col="${i}"><h4>${title} <span>${col.length}</span></h4>${col.map(draw).join('')}${i ? '' : seed}</div>`;
-        }).join('');
+        return `<nav class="pr-filter">${chips}</nav><div class="pr-cards">${all.filter(x => filter < 0 || x[key] === filter).map(draw).join('')}${seed}</div>`;
     }
 
     const input = (x, k, label, attrs = '') => `<label>${label}<input data-k="${k}" value="${esc(x[k])}" ${attrs}></label>`;
@@ -83,17 +89,30 @@ ${input(x, 'amount', 'Сумма', 'type="number"')}${input(x, 'when', 'Когд
     const close = () => { root?.remove(); root = null; host.onClose?.(); doc.removeEventListener('keydown', onKey); };
     const onKey = e => { if (e.key === 'Escape') close(); };
 
+    function toggleFocus(id) {
+        const p = store.list().find(x => x.id === id);
+        if (p.focus !== 'main' && store.list().filter(x => x.focus === 'main').length >= 2)
+            return host.toast('В фокусе максимум 2 продукта', 'error');
+        store.put({ ...p, focus: p.focus === 'main' ? 'keep' : 'main' });
+        render();
+    }
+
     function onClick(e) {
-        const el = e.target.closest('button');
+        let el = e.target.closest('button');
+        // a click on the empty part of a card opens it
+        if (!el && !e.target.closest('input, select')) el = e.target.closest('.pr-card')?.querySelector('[data-sel]');
         if (!el) return;
+        if (el.dataset.star) return toggleFocus(el.dataset.star);
+        if (el.dataset.filter) { filter = +el.dataset.filter; return renderList(); }
         const { act, tab: t, sel: s, set, v, ready } = el.dataset;
         const x = current();
         if (act === 'close') return close();
-        if (t) { tab = t; sel = null; }
+        if (t) { tab = t; sel = null; filter = -1; }
         if (s) sel = s;
         if (act === 'back') sel = null;
         if (act === 'seed') SEED.forEach(([name, repos]) => store.put({ name, repos }));
         if (act === 'add') {
+            filter = -1;
             sel = 'n' + host.now().toString(36);
             store.put(isP() ? { id: sel, name: 'Новый продукт' } : { id: sel, kind: 'lead', name: '', status: 0 });
         }
@@ -113,6 +132,15 @@ ${input(x, 'amount', 'Сумма', 'type="number"')}${input(x, 'when', 'Когд
 
     // only the list is redrawn, so focus stays in the form
     function onChange(e) {
+        const q = e.target.dataset.q;
+        if (q) {
+            const item = items().find(i => i.id === e.target.closest('.pr-card').dataset.id);
+            const text = q === 'next' || q === 'note';
+            store.put({ ...item, [q]: text ? e.target.value.trim() : +e.target.value });
+            // no redraw after typing: it would take the focus from the next field
+            if (!text) render();
+            return;
+        }
         const x = current(), k = e.target.dataset.k;
         if (!x || !k) return;
         store.put({ ...x, [k]: e.target.value.trim() });
@@ -136,21 +164,12 @@ ${input(x, 'amount', 'Сумма', 'type="number"')}${input(x, 'when', 'Когд
 <div class="pr-body"><aside class="pr-list"></aside><section class="pr-detail"></section></div>`;
             root.addEventListener('click', onClick);
             root.addEventListener('change', onChange);
-            root.addEventListener('dragstart', e => { drag = e.target.dataset.sel; e.dataTransfer.setData('text', drag); });
-            root.addEventListener('dragover', e => { if (e.target.closest('[data-col]')) e.preventDefault(); });
-            root.addEventListener('drop', e => {
-                const col = e.target.closest('[data-col]'), x = items().find(i => i.id === drag);
-                if (!col || !x) return;
-                e.preventDefault();
-                store.put({ ...x, [isP() ? 'stage' : 'status']: +col.dataset.col });
-                render();
-            });
             doc.addEventListener('keydown', onKey);
             doc.body.appendChild(root);
             await store.load();
             render();
             await Promise.allSettled([host.loadRepos(), ping()]);
-            if (root) renderList();
+            if (root && !doc.activeElement?.classList.contains('pr-next')) renderList();
         },
     };
 }
