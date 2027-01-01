@@ -110,3 +110,17 @@
   #contentArea .le-wrap .CodeMirror-activeline-background { background: transparent; }
   #contentArea .le-wrap .CodeMirror-lines { padding-top: 24px; }
 }
+
+.tab-bar { background: var(--bg); border-bottom: 0; padding-top: 4px; }
+.tab-list { align-items: center; gap: 4px; padding: 0 10px; }
+.tab-list .tab-item { height: 28px; padding: 0 8px 0 12px; border: 1px solid transparent; border-radius: 8px; box-shadow: none; transition: background .18s, border-color .18s, color .18s; }
+.tab-list .tab-item.active { background: var(--hover-bg); border-color: var(--border); }
+.tab-list .tab-item.active::after { display: none; }
+.tab-list .tab-new-btn { height: 28px; border-radius: 8px; }
+.tab-item.in { animation: tab-in .24s cubic-bezier(.2,.8,.2,1); overflow: hidden; }
+.tab-item.out { animation: tab-out .16s ease-in forwards; overflow: hidden; pointer-events: none; }
+@keyframes tab-in { from { max-width: 0; min-width: 0; padding: 0; opacity: 0; } }
+@keyframes tab-out { to { max-width: 0; min-width: 0; padding: 0; margin-left: -4px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tab-item.in, .tab-item.out { animation-duration: 1ms; } }
+
+.os-dock, .qs-actions, .qs-label-toggle, .qs-label-toggle + .qs-list, #workspaceWrap { display: none !important; }

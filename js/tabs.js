@@ -157,6 +157,23 @@ function keepHome() {
     notifyState('tabs');
 }
 
+const shownTabs = new Set();
+let shownActive = null;
+
+function revealContent() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.getElementById('contentArea')?.animate(
+        [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+
+function dismissTab(el) {
+    const tab = tabs.find(t => t.id === el.dataset.tab);
+    if (!tab || tab.home || el.classList.contains('out')) return;
+    el.classList.add('out');
+    setTimeout(() => closeTab(tab.id), 160);
+}
+
 function renderTabBar() {
     const list = document.getElementById('tabList');
     if (!list) return;
@@ -175,13 +192,16 @@ function renderTabBar() {
         }
         const isActive = tab.id === activeTabId;
         return `
-            <div class="tab-item ${isActive ? 'active' : ''}" data-tab="${tab.id}">
+            <div class="tab-item ${isActive ? 'active' : ''} ${shownTabs.size && !shownTabs.has(tab.id) ? 'in' : ''}" data-tab="${tab.id}">
                 <span class="tab-title">${escapeHtml(name)}</span>
                 ${tab.home ? '' : `<button class="tab-close" data-tab="${tab.id}" title="Close (Ctrl+W)">×</button>`}
             </div>`;
     }).join('');
 
     if (addBtn) list.appendChild(addBtn);
+    tabs.forEach(t => shownTabs.add(t.id));
+    if (shownActive && shownActive !== activeTabId) revealContent();
+    shownActive = activeTabId;
 
     // Click handlers
     list.querySelectorAll('.tab-item').forEach(el => {
@@ -189,11 +209,11 @@ function renderTabBar() {
             if (!e.target.classList.contains('tab-close')) switchTab(el.dataset.tab);
         });
         el.addEventListener('mousedown', e => {
-            if (e.button === 1) { e.preventDefault(); closeTab(el.dataset.tab); } // middle-click
+            if (e.button === 1) { e.preventDefault(); dismissTab(el); } // middle-click
         });
     });
     list.querySelectorAll('.tab-close').forEach(el => {
-        el.addEventListener('click', e => { e.stopPropagation(); closeTab(el.dataset.tab); });
+        el.addEventListener('click', e => { e.stopPropagation(); dismissTab(el.closest('.tab-item')); });
     });
 
     // Keep active tab visible
