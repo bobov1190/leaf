@@ -1,12 +1,11 @@
-// modules/hub — the start screen: one command bar for everything, live tiles, app dock.
+// modules/hub — the start screen: one command bar for everything, live lists, text nav.
 //   host: { document, isReady(), summary(), snapshot(), loadRepos(), run(action),
 //           files(), openFile(path), addTask(text), searchText(q), askAI(q) }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const APPS = [
-    ['today', '📅', 'Заметка дня', 265], ['new', '✏️', 'Новая заметка', 210], ['planner', '✅', 'Планер', 150],
-    ['products', '📦', 'Продукты', 30], ['clients', '🤝', 'Клиенты', 345], ['reports', '📊', 'Отчёты', 190],
-    ['graph', '🕸️', 'Граф', 285], ['galaxy', '🌌', 'Галактика', 240], ['search', '🔍', 'Поиск', 55],
-    ['ai', '✨', 'AI-чат', 315], ['commands', '⌘', 'Команды', 120], ['upload', '⬆️', 'Загрузить', 15],
+    ['today', 'Заметка дня'], ['new', 'Новая заметка'], ['planner', 'Планер'], ['products', 'Продукты'],
+    ['clients', 'Клиенты'], ['reports', 'Отчёты'], ['graph', 'Граф'], ['galaxy', 'Галактика'],
+    ['search', 'Поиск'], ['ai', 'AI-чат'], ['commands', 'Команды'], ['upload', 'Загрузить'],
 ];
 
 export function createHub(host) {
@@ -20,20 +19,20 @@ export function createHub(host) {
     function buildOptions(q) {
         const text = q.trim(), low = text.toLowerCase();
         if (!text) return [];
-        const apps = APPS.filter(a => a[2].toLowerCase().includes(low))
-            .map(([id, icon, title]) => ({ icon, title, hint: 'открыть', go: () => host.run(id) }));
+        const apps = APPS.filter(a => a[1].toLowerCase().includes(low))
+            .map(([id, title]) => ({ title, hint: 'открыть', go: () => host.run(id) }));
         const files = host.files().filter(p => p.toLowerCase().includes(low)).slice(0, 5)
-            .map(p => ({ icon: '📄', title: p.split('/').pop(), hint: p.split('/').slice(0, -1).join(' / '), go: () => host.openFile(p) }));
+            .map(p => ({ title: p.split('/').pop(), hint: p.split('/').slice(0, -1).join(' / '), go: () => host.openFile(p) }));
         return [...apps, ...files,
-            { icon: '➕', title: `Задача: ${text}`, hint: 'tomorrow, fri, 19:30, !', go: () => host.addTask(text) },
-            { icon: '🔍', title: 'Искать в тексте заметок', hint: text, go: () => host.searchText(text) },
-            { icon: '✨', title: 'Спросить AI', hint: text, go: () => host.askAI(text) }];
+            { title: `Добавить задачу «${text}»`, hint: 'tomorrow, fri, 19:30, !', go: () => host.addTask(text) },
+            { title: 'Искать в тексте заметок', hint: text, go: () => host.searchText(text) },
+            { title: 'Спросить AI', hint: text, go: () => host.askAI(text) }];
     }
 
     function drawOptions() {
         const box = doc.querySelector('.os-results');
         if (!box) return;
-        box.innerHTML = options.map((o, i) => `<button data-opt="${i}" class="${i === active ? 'on' : ''}"><i>${o.icon}</i><span>${esc(o.title)}</span><small>${esc(o.hint)}</small></button>`).join('');
+        box.innerHTML = options.map((o, i) => `<button data-opt="${i}" class="${i === active ? 'on' : ''}"><span>${esc(o.title)}</span><small>${esc(o.hint)}</small></button>`).join('');
     }
 
     function choose(i) {
@@ -46,7 +45,7 @@ export function createHub(host) {
         option.go();
     }
 
-    // ── tiles ───────────────────────────────────────────────────────────────
+    // ── lists ───────────────────────────────────────────────────────────────
     function fill() {
         const focusEl = doc.querySelector('.os-focus');
         if (!focusEl) return;
@@ -54,25 +53,22 @@ export function createHub(host) {
         const today = localDay();
 
         const focus = products.filter(p => p.focus === 'main');
-        focusEl.innerHTML = `<h3>В фокусе<button data-hub="products">все продукты →</button></h3>` + (focus.length
-            ? focus.map(p => {
-                const pct = Math.round((p.ready?.length || 0) / 6 * 100);
-                return `<button class="os-prod" data-hub="products"><i style="--p:${pct}"><b>${pct}%</b></i><span><strong>${esc(p.name)}</strong><small>${esc(p.next || 'впиши следующий шаг')}</small></span></button>`;
-            }).join('')
+        focusEl.innerHTML = `<h3>В фокусе<button data-hub="products">Все продукты</button></h3>` + (focus.length
+            ? focus.map(p => `<button class="os-prod" data-hub="products"><span><strong>${esc(p.name)}</strong><small>${esc(p.next || 'Следующий шаг не записан')}</small></span><em title="Готовность к продаже">${p.ready?.length || 0} из 6</em></button>`).join('')
             : `<button class="os-empty" data-hub="products">Выбери до двух продуктов, которые будешь продавать</button>`);
 
         const open = leads.filter(l => l.status < 4);
         const due = open.filter(l => !l.when || l.when <= today);
         const won = leads.filter(l => l.status === 4).reduce((sum, l) => sum + (+l.amount || 0), 0);
-        doc.querySelector('.os-sales').innerHTML = `<h3>Продажи<button data-hub="clients">клиенты →</button></h3>
-<div class="os-nums"><span><b>${money(won)}</b>получено</span><span><b>${open.length}</b>в работе</span><span class="${due.length ? 'hot' : ''}"><b>${due.length}</b>написать</span></div>`
+        doc.querySelector('.os-sales').innerHTML = `<h3>Продажи<button data-hub="clients">Клиенты</button></h3>
+<dl class="os-nums"><div><dt>Получено</dt><dd>${money(won)}</dd></div><div><dt>Сделок в работе</dt><dd>${open.length}</dd></div><div class="${due.length ? 'hot' : ''}"><dt>Пора написать</dt><dd>${due.length}</dd></div></dl>`
             + (due.length
                 ? due.slice(0, 3).map(l => `<button class="os-line" data-hub="clients"><span>${esc(l.name || 'Без имени')}</span><small>${esc(l.when || 'нет даты')}</small></button>`).join('')
                 : `<button class="os-empty" data-hub="clients">${leads.length ? 'Сегодня писать некому' : 'Добавь первого клиента'}</button>`);
 
-        const repos = [...host.snapshot()].sort((a, b) => a.daysAgo - b.daysAgo).slice(0, 6);
-        doc.querySelector('.os-pulse').innerHTML = `<h3>Пульс кода<button data-hub="reports">отчёты →</button></h3>` + (repos.length
-            ? repos.map(r => `<button class="os-repo" data-hub="reports"><span>${esc(r.name)}</span><i><i style="width:${Math.max(4, 100 - r.daysAgo * 100 / 30)}%"></i></i><small>${r.daysAgo < 1 ? 'сегодня' : `${Math.floor(r.daysAgo)} дн.`}</small></button>`).join('')
+        const repos = [...host.snapshot()].sort((a, b) => a.daysAgo - b.daysAgo).slice(0, 5);
+        doc.querySelector('.os-pulse').innerHTML = `<h3>Репозитории<button data-hub="reports">Отчёты</button></h3>` + (repos.length
+            ? repos.map(r => `<button class="os-repo" data-hub="reports"><span>${esc(r.name)}</span><small>${r.daysAgo < 1 ? 'сегодня' : `${Math.floor(r.daysAgo)} дн.`}</small></button>`).join('')
             : '<p class="os-note">Загружаю репозитории…</p>');
     }
 
@@ -90,11 +86,9 @@ export function createHub(host) {
 
     // ── mounting ────────────────────────────────────────────────────────────
     function mountHero(hero) {
-        const now = new Date(), h = now.getHours();
-        const hello = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
-        hero.innerHTML = `<p>${esc(now.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
-<h1>${hello}. Что делаем?</h1>
-<div class="os-cmd"><input type="text" autocomplete="off" spellcheck="false" aria-label="Команда" placeholder="Найти файл, добавить задачу, спросить AI…"><kbd>/</kbd></div>
+        const date = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+        hero.innerHTML = `<h1>${esc(date[0].toUpperCase() + date.slice(1))}</h1>
+<div class="os-cmd"><input type="text" autocomplete="off" spellcheck="false" aria-label="Команда" placeholder="Найти файл или добавить задачу"><kbd>/</kbd></div>
 <div class="os-results"></div>`;
         const input = hero.querySelector('input');
         input.value = query;
@@ -120,8 +114,7 @@ export function createHub(host) {
         if (root.querySelector('.os-focus')) return;
         root.querySelector('.os-grid').insertAdjacentHTML('beforeend',
             '<section class="os-tile os-focus"></section><section class="os-tile os-sales"></section><section class="os-tile os-pulse"></section>');
-        root.querySelector('.os-dock').innerHTML = APPS.map(([id, icon, title, hue]) =>
-            `<button data-hub="${id}" style="--h:${hue}"><i>${icon}</i><span>${title}</span></button>`).join('');
+        root.querySelector('.os-dock').innerHTML = APPS.map(([id, title]) => `<button data-hub="${id}">${title}</button>`).join('');
         fill();
         refresh();
     }
