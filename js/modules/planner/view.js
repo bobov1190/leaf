@@ -30,7 +30,7 @@ const WEEKDAYS = { sunday: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, wednesday: 
     'вс': 0, 'пн': 1, 'вт': 2, 'ср': 3, 'чт': 4, 'пт': 5, 'сб': 6 };
 
 const fmtDay = key => new Date(key + 'T00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-const relDay = key => key === plusDays(0) ? 'Today' : key === plusDays(1) ? 'Tomorrow' : fmtDay(key);
+const relDay = key => key === plusDays(0) ? 'Сегодня' : key === plusDays(1) ? 'Завтра' : fmtDay(key);
 const eventDay = e => String(e.date || '').slice(0, 10);
 const eventTime = e => String(e.date || '').slice(11, 16);
 
@@ -185,7 +185,7 @@ export function createView(store, activity) {
                 ...evs.filter(e => eventDay(e) === S.day).map(e => eventRow(e, false)),
                 ...[...open, ...done].filter(t => t.due === S.day).map(t => taskRow(t, false)),
             ];
-            const back = '<button class="pl-link" data-act="all">Show all days</button>';
+            const back = '<button class="pl-link" data-act="all">Все дни</button>';
             html = section(relDay(S.day), rows, back)
                 || `<section class="pl-group"><header><h3>${relDay(S.day)}</h3>${back}</header><p class="pl-empty">Nothing on this day. Type above to add something to it.</p></section>`;
         } else {
@@ -195,19 +195,19 @@ export function createView(store, activity) {
             ].sort((a, b) => a.day.localeCompare(b.day)).map(x => x.html);
             const overdue = open.filter(t => t.due && t.due < today).map(t => taskRow(t, true));
 
-            html = section('Overdue', overdue, '<button class="pl-link" data-act="all-today">Move all to today</button>')
-                + section('Today', upcoming(d => d === today, false))
-                + section('Tomorrow', upcoming(d => d === tomorrow, false))
-                + section('Next 7 days', upcoming(d => d > tomorrow && d <= week, true))
-                + section('Later', upcoming(d => d > week, true))
-                + section('No date', open.filter(t => !t.due).map(t => taskRow(t, false)));
+            html = section('Просрочено', overdue, '<button class="pl-link" data-act="all-today">Перенести на сегодня</button>')
+                + section('Сегодня', upcoming(d => d === today, false))
+                + section('Завтра', upcoming(d => d === tomorrow, false))
+                + section('Ближайшие 7 дней', upcoming(d => d > tomorrow && d <= week, true))
+                + section('Позже', upcoming(d => d > week, true))
+                + section('Без даты', open.filter(t => !t.due).map(t => taskRow(t, false)));
 
-            if (!html) html = '<p class="pl-empty">Nothing planned. Type a task above and press Enter.</p>';
+            if (!html) html = '<p class="pl-empty">Пока пусто. Напиши задачу сверху и нажми Enter.</p>';
 
             const past = evs.filter(e => eventDay(e) < today).reverse();
             const count = done.length + past.length;
             if (count) {
-                html += `<button class="pl-done-toggle" data-act="toggle-done" aria-expanded="${S.showDone}">${S.showDone ? 'Hide' : 'Show'} completed and past (${count})</button>`;
+                html += `<button class="pl-done-toggle" data-act="toggle-done" aria-expanded="${S.showDone}">${S.showDone ? 'Скрыть' : 'Показать'} выполненные и прошедшие (${count})</button>`;
                 if (S.showDone) html += `<section class="pl-group">${done.map(t => taskRow(t, true)).join('')}${past.map(e => eventRow(e, true)).join('')}</section>`;
             }
         }

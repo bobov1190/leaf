@@ -275,7 +275,7 @@ window.Products = createProducts({
 import { createHub } from '../modules/hub/index.js';
 const click = sel => document.querySelector(sel)?.click();
 const ACTIONS = {
-    today: () => click('[data-qs-act="today"]'), new: () => click('[data-qs-act="new"]'),
+    today: () => window.LeafQuick.today(), new: () => window.LeafQuick.newNote(),
     search: () => window.LeafSearch.open(), commands: () => click('#commandBtn'),
     planner: () => window.Planner.open(), products: () => window.Products.open(), clients: () => window.Products.open('clients'),
     reports: () => window.Reports.open(), graph: () => click('#graphBtn'), galaxy: () => window.Galaxy.open(),
