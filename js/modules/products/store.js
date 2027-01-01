@@ -26,7 +26,7 @@ export function warnings(p, idle, now) {
     if (p.focus === 'main' && idle > 7) w.push(`в фокусе, но тишина ${idle} дн.`);
     if (p.stage >= 3 && !p.price) w.push('нет цены');
     if (p.stage >= 2 && !p.url) w.push('нет ссылки на демо');
-    if (now - (p.reviewedAt || 0) > 7 * DAY) w.push('не проверялся 7 дней');
+    if (p.reviewedAt && now - p.reviewedAt > 7 * DAY) w.push('не проверялся 7 дней');
     return w;
 }
 

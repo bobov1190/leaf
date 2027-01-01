@@ -1,14 +1,45 @@
-.pr-overlay { position: fixed; inset: 0; z-index: 1000; overflow: auto; background: var(--bg); color: var(--text); }
-.pr-box { max-width: 860px; margin: 0 auto; padding: 24px 16px; }
-.pr-box header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
-.pr-box header h2 { margin-right: auto; }
-.pr-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
-.pr-card summary { cursor: pointer; display: grid; gap: 4px; }
-.pr-card summary span, .pr-card em { color: var(--text-dim); font-size: 13px; }
-.pr-bad { color: var(--red); }
-.pr-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 12px; }
-.pr-form label { display: grid; gap: 4px; font-size: 12px; color: var(--text-dim); }
-.pr-form fieldset { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; border: 0; }
-.pr-form fieldset label { display: flex; align-items: center; }
-.pr-box input:not([type=checkbox]), .pr-box select, .pr-box button { background: var(--surface2); color: var(--text); border: 1px solid var(--border-med); border-radius: 6px; padding: 7px 10px; font: inherit; }
-.pr-box button { cursor: pointer; }
+/* Products overlay: same tokens and top bar as Reports */
+#productsOverlay { position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; background: var(--bg); color: var(--text); animation: fadeIn .15s ease; }
+#productsOverlay button, #productsOverlay input, #productsOverlay select { font: inherit; color: inherit; }
+#productsOverlay button { background: none; border: 0; cursor: pointer; }
+.pr-top { height: 46px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--bg2); border-bottom: 1px solid var(--border); font-size: 13px; }
+.pr-top nav { display: flex; gap: 2px; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
+#productsOverlay .pr-top nav button { font-size: 12px; padding: 3px 14px; border-radius: 999px; color: var(--text-dim); }
+#productsOverlay .pr-top nav button.active { background: var(--accent); color: #fff; }
+.pr-meta { margin-left: auto; font-size: 11.5px; color: var(--text-dim); }
+#productsOverlay .pr-main { background: var(--accent); color: #fff; border-radius: 999px; padding: 5px 14px; font-size: 12px; white-space: nowrap; }
+.pr-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px 1fr; }
+.pr-list { overflow-y: auto; padding: 8px; background: var(--sidebar-bg); border-right: 1px solid var(--border); }
+#productsOverlay h4 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); padding: 12px 8px 6px; }
+#productsOverlay h4 span { opacity: .6; }
+#productsOverlay .pr-row { display: grid; gap: 3px; width: 100%; text-align: left; padding: 9px 10px; border-radius: 10px; font-size: 13px; }
+#productsOverlay .pr-row:hover { background: var(--hover-bg); }
+#productsOverlay .pr-row.active { background: var(--accent-dim); }
+.pr-row small { color: var(--text-dim); font-size: 11.5px; }
+.pr-row em { font-style: normal; font-size: 11px; color: #f0935f; }
+.pr-row > i { height: 3px; border-radius: 3px; background: var(--surface2); }
+.pr-row > i > i { display: block; height: 100%; border-radius: 3px; background: var(--green); }
+.pr-detail { overflow-y: auto; padding: 24px; }
+.pr-detail > * { max-width: 680px; margin: 0 auto 16px; }
+#productsOverlay .pr-title { display: block; width: 100%; background: none; border: 0; outline: 0; font-size: 22px; font-weight: 600; }
+.pr-detail label { display: grid; gap: 5px; font-size: 12px; color: var(--text-dim); }
+.pr-detail label input, .pr-detail select { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; font-size: 13px; outline: 0; color-scheme: dark; }
+#productsOverlay .pr-detail label input, #productsOverlay .pr-detail select { color: var(--text); }
+.pr-detail input:focus, .pr-detail select:focus { border-color: var(--accent); }
+.pr-detail label input.pr-big { font-size: 15px; padding: 13px 14px; }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.pr-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+#productsOverlay .pr-pills button { border: 1px solid var(--border-med); border-radius: 999px; padding: 4px 12px; font-size: 12px; color: var(--text-dim); }
+#productsOverlay .pr-pills button.on { background: var(--accent-dim); border-color: var(--accent); color: var(--accent-text); }
+.pr-detail footer { display: flex; justify-content: space-between; padding-top: 16px; border-top: 1px solid var(--border); }
+#productsOverlay .pr-del { color: var(--red); font-size: 12px; margin-left: auto; }
+.pr-empty { display: grid; justify-items: center; gap: 12px; padding-top: 90px; color: var(--text-dim); }
+#productsOverlay .pr-back { display: none; color: var(--text-dim); }
+@media (max-width: 720px) {
+  .pr-body { grid-template-columns: 1fr; }
+  .pr-detail, .picked .pr-list, .pr-meta { display: none; }
+  .pr-top nav { margin-right: auto; }
+  .picked .pr-detail { display: block; padding: 16px 14px; }
+  #productsOverlay .pr-back { display: block; }
+  .pr-top > b { display: none; }
+}
