@@ -123,4 +123,4 @@
 @keyframes tab-out { to { max-width: 0; min-width: 0; padding: 0; margin-left: -4px; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tab-item.in, .tab-item.out { animation-duration: 1ms; } }
 
-.os-dock, .qs-actions, .qs-label-toggle, .qs-label-toggle + .qs-list, #workspaceWrap { display: none !important; }
+.qs-actions, .qs-label-toggle, .qs-label-toggle + .qs-list, #workspaceWrap { display: none !important; }
